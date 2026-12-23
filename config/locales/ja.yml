@@ -4,6 +4,7 @@ ja:
       messages:
         range_too_long: "は計画期間が%{count}日を超えないようにしてください"
         scheduler_break_incomplete: 休憩には開始・終了・時間のすべてを設定するか、すべて空欄にしてください。
+        scheduler_break_too_long: "は休憩時間帯より長くできません"
     attributes:
       scheduler_run:
         scheduled_on: 計画日
@@ -83,6 +84,7 @@ ja:
   text_scheduler_unassigned_service_longer_than_shift: 所要時間がどのリソースの勤務時間よりも長いです
   text_scheduler_unassigned_no_room_in_plan: 他の作業と併せて収まりませんでした
   text_scheduler_unassigned_unknown: 理由を推定できませんでした
+  text_scheduler_unassigned_window_too_short: 勤務時間と重なる時間枠が、所要時間より短くなっています
   text_scheduler_run_planned_with: "計画に使用したリソース: %{resources}"
   text_scheduler_run_scope_hint: このプロジェクトの位置情報を持つ未完了チケットすべてを、上で選択したリソースで計画します。
   text_scheduler_times_not_stored: "%{ids} の開始時刻・期日時刻は保存されませんでした。トラッカーが redmine_issue_datetime プラグインの設定で有効になっていません。"
@@ -94,6 +96,8 @@ ja:
   text_scheduler_applied_note: "スケジューラー実行 #%{id} により設定"
   text_scheduler_excluded_unsupported_geometry: 未対応のジオメトリ
   text_scheduler_excluded_outside_planning_day: 計画日の範囲外
+  text_scheduler_excluded_dates_from_subtasks: 日付が子チケットから計算されます
+  text_scheduler_excluded_longer_than_window: 所要時間が時間枠よりも長いです
   text_scheduler_resource_end_hint: 終了地点を空にすると開始地点に戻ります。
   text_scheduler_vroom_url_hint: vroom-expressサービスのベースURL（例 http://vroom:3000）
   text_scheduler_default_service_hint: チケットに予定工数がない場合に使用します。

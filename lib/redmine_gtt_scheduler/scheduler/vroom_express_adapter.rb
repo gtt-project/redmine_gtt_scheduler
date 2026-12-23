@@ -1,5 +1,6 @@
 require 'json'
 require 'net/http'
+require 'openssl'
 require 'uri'
 
 module RedmineGttScheduler
@@ -14,11 +15,12 @@ module RedmineGttScheduler
 
       def solve(problem)
         request = build_request(problem)
-        response = parse_json(post(request))
-        if response['code'].to_i != 0
+        response = parse_response(post(request))
+        if response['code'] != 0
           raise SolverError, "VROOM error #{response['code']}: #{response['error']}"
         end
 
+        validate_routes(problem, response)
         build_solution(problem, request, response)
       end
 
@@ -29,7 +31,7 @@ module RedmineGttScheduler
               'id' => job.id,
               'location' => job.location,
               'service' => job.service,
-              'time_windows' => [job.time_window],
+              'time_windows' => [start_window(job.time_window, job.service)],
               'priority' => job.priority
             }.tap do |j|
               j['skills'] = job.skills if job.skills.present?
@@ -47,7 +49,8 @@ module RedmineGttScheduler
               v['capacity'] = vehicle.capacity if vehicle.capacity.present?
               if vehicle.breaks.present?
                 v['breaks'] = vehicle.breaks.map do |brk|
-                  {'id' => brk[:id], 'time_windows' => [brk[:time_window]],
+                  {'id' => brk[:id],
+                   'time_windows' => [start_window(brk[:time_window], brk[:service])],
                    'service' => brk[:service]}
                 end
               end
@@ -83,8 +86,18 @@ module RedmineGttScheduler
           'id' => stop.id,
           'location' => stop.location,
           'service' => stop.service,
-          'time_windows' => [stop.time_window]
+          'time_windows' => [start_window(stop.time_window, stop.service)]
         }
+      end
+
+      # A Problem window is the time in which the work has to be done; for
+      # VROOM it is the time in which it may start, so the duration comes off
+      # the end. Work can be slightly longer than its window, because times are
+      # rounded to the step of the time fields; it may then only start right at
+      # the opening.
+      def start_window(window, duration)
+        open_at, close_at = window
+        [open_at, [close_at - duration.to_i, open_at].max]
       end
 
       def post(request)
@@ -95,16 +108,66 @@ module RedmineGttScheduler
         http.use_ssl = uri.scheme == 'https'
         http.open_timeout = 10
         http.read_timeout = RedmineGttScheduler.solver_timeout
-        http.post(uri.path.presence || '/', request.to_json,
-                  'Content-Type' => 'application/json').body
-      rescue SystemCallError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+        response = http.post(uri.path.presence || '/', request.to_json,
+                             'Content-Type' => 'application/json')
+        @http_status = response.code
+        response.body
+      rescue SystemCallError, SocketError, IOError, Timeout::Error,
+             OpenSSL::SSL::SSLError, Net::ProtocolError, Net::HTTPBadResponse => e
         raise SolverError, "solver unreachable at #{@url}: #{e.message}"
       end
 
-      def parse_json(body)
-        JSON.parse(body.to_s)
-      rescue JSON::ParserError => e
-        raise SolverError, "invalid solver response: #{e.message}"
+      # Every VROOM answer, errors included, is an object with an integer code.
+      # Anything else comes from a proxy or another service and must not pass
+      # for a plan without routes.
+      def parse_response(body)
+        response = JSON.parse(body.to_s)
+        return response if response.is_a?(Hash) && response['code'].is_a?(Integer)
+
+        raise unexpected_response
+      rescue JSON::ParserError
+        raise unexpected_response
+      end
+
+      def unexpected_response
+        status = " (HTTP #{@http_status})" if @http_status
+        SolverError.new("the answer is not a VROOM response#{status}, check the solver URL")
+      end
+
+      # The stops are written to issues later, so only accept what was asked for.
+      def validate_routes(problem, response)
+        routes = response.fetch('routes', [])
+        unless routes.is_a?(Array) && routes.all? { |route| valid_route?(route) }
+          raise SolverError, 'the solver returned malformed routes'
+        end
+
+        unassigned = response.fetch('unassigned', [])
+        unless unassigned.is_a?(Array) && unassigned.all?(Hash)
+          raise SolverError, 'the solver returned a malformed list of unassigned issues'
+        end
+
+        stops = problem.jobs + problem.shipments.flat_map { |s| [s.pickup, s.delivery] }
+        returned = routes.flat_map { |route| route.fetch('steps', []) }
+                         .select { |step| STOP_KINDS.key?(step['type']) }
+        unknown = ((returned + unassigned).map { |entry| entry['id'] } - stops.map(&:id)) +
+                  (routes.map { |route| route['vehicle'] } - problem.vehicles.map(&:id))
+        return if unknown.empty?
+
+        raise SolverError, "the solver returned unknown ids: #{unknown.uniq.first(10).join(', ')}"
+      end
+
+      def valid_route?(route)
+        return false unless route.is_a?(Hash)
+
+        steps = route.fetch('steps', [])
+        steps.is_a?(Array) && steps.all? { |step| valid_step?(step) }
+      end
+
+      # A stop without times would otherwise be planned for 1970.
+      def valid_step?(step)
+        return false unless step.is_a?(Hash)
+
+        !STOP_KINDS.key?(step['type']) || (step['arrival'].is_a?(Integer) && step['service'].is_a?(Integer))
       end
 
       # Only routes that actually carry geometry; absent when `g` was not asked

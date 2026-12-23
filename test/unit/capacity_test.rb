@@ -147,7 +147,7 @@ class CapacityTest < ActiveSupport::TestCase
     field = create_load_field
     set_load(@issue, field, '10')
     @issue.update!(start_date: @day, due_date: @day,
-                   start_time: '14:00', due_time: '15:00')
+                   start_time: '14:00', due_time: '15:00', estimated_hours: 1)
     # Can carry it, but works mornings only.
     build_resource(@project, name: 'Big truck',
                              capacity: 20, work_starts: '08:00', work_ends: '12:00')

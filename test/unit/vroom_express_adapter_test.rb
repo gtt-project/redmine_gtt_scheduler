@@ -25,7 +25,8 @@ class VroomExpressAdapterTest < ActiveSupport::TestCase
 
     request = requests.first
     assert_equal [11], request['jobs'].map { |j| j['id'] }
-    assert_equal [[1000, 9000]], request['jobs'].first['time_windows']
+    # Service may start until 1800 seconds before the window closes.
+    assert_equal [[1000, 7200]], request['jobs'].first['time_windows']
     assert_equal 1800, request['jobs'].first['service']
     assert_equal [21], request['vehicles'].map { |v| v['id'] }
     assert_equal [0, 10_000], request['vehicles'].first['time_window']
@@ -48,7 +49,10 @@ class VroomExpressAdapterTest < ActiveSupport::TestCase
       'unassigned' => [{'id' => 12}]
     }
     transport, = stub_transport(response)
-    solution = Adapter.new(transport: transport).solve(simple_problem)
+    problem = simple_problem
+    problem.jobs << Problem::Job.new(id: 12, location: [139.8, 35.68], service: 1800,
+                                     time_window: [1000, 9000], priority: 40)
+    solution = Adapter.new(transport: transport).solve(problem)
 
     assert_equal 1, solution.assignments.size
     assignment = solution.assignments.first

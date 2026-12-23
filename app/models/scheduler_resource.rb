@@ -16,8 +16,11 @@ class SchedulerResource < ApplicationRecord
   has_many :scheduler_assignments, dependent: :restrict_with_error
 
   validates :name, presence: true, length: {maximum: 255}
-  validates :start_lng, :start_lat, presence: true, numericality: true
-  validates :end_lng, :end_lat, numericality: true, allow_nil: true
+  validates :start_lng, :start_lat, presence: true
+  validates :start_lng, :end_lng, allow_nil: true,
+            numericality: {greater_than_or_equal_to: -180, less_than_or_equal_to: 180}
+  validates :start_lat, :end_lat, allow_nil: true,
+            numericality: {greater_than_or_equal_to: -90, less_than_or_equal_to: 90}
   validates :work_starts, :work_ends, presence: true, format: {with: TIME_OF_DAY}
   validates :capacity, numericality: {only_integer: true, greater_than_or_equal_to: 0},
                        allow_nil: true
@@ -93,6 +96,10 @@ class SchedulerResource < ApplicationRecord
     ends = self.class.minutes_of_day(break_ends)
     return if starts.nil? || ends.nil?
 
-    errors.add(:break_ends, :invalid) if ends <= starts
+    if ends <= starts
+      errors.add(:break_ends, :invalid)
+    elsif break_minutes > ends - starts
+      errors.add(:break_minutes, :scheduler_break_too_long)
+    end
   end
 end
