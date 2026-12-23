@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_scheduler
-prose_version: threat-model.md@sha256:7e47c7af97535dc4b5ca87b1f859db6b25560cf51428487cc9bc0f8c71e9e248
+prose_version: threat-model.md@sha256:f043f92a397b73e93299a3af960c131c62b85f05a1e4c60a6e9e528031293330
 model_status: draft
 triage_policy: strict
 confidence:
@@ -900,7 +900,7 @@ properties_claimed:
   components:
   - planning-workflow
   tier: correctness-only
-  conditions: 'The apply step changes all planned issues in one transaction, or none. Every change is in the issue history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin''s settings.'
+  conditions: 'The apply step changes all planned issues in one transaction, or none. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin''s settings.'
   violation_symptoms:
   - wrong-output
   provenance:

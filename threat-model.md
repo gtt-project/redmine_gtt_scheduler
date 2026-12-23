@@ -364,10 +364,10 @@ turns it off.
   choosing another registered backend, which then decides for itself.
   *(documented, docs/design.md, section 8 Infrastructure)*
 - **`apply-all-or-nothing`** (`planning-workflow`): The apply step changes all
-  planned issues in one transaction, or none. Every change is in the issue
-  history. If times cannot be stored, a warning names the issues. *Violation
-  symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*: nothing in
-  the plugin's settings. *(documented,
+  planned issues in one transaction, or none. Every change to a planned issue
+  is in its history. If times cannot be stored, a warning names the issues.
+  *Violation symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*:
+  nothing in the plugin's settings. *(documented,
   `lib/redmine_gtt_scheduler/scheduler/solution_applier.rb`, class comment)*
 - **`run-always-ends`** (`planning-workflow`, `solver-exchange`): A solve that
   starts ends as `proposed` or `failed` with a message, also when the solver is

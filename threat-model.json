@@ -347,7 +347,7 @@
       "property": "apply-all-or-nothing",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "The apply step changes all planned issues in one transaction, or none. Every change is in the issue history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin's settings.",
+      "conditions": "The apply step changes all planned issues in one transaction, or none. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin's settings.",
       "provenance": "documented",
       "source": "lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment"
     },
