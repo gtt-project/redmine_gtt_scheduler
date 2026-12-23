@@ -230,7 +230,13 @@ its stored request payload.
 - `view_scheduler`: see runs and results.
 - `manage_scheduler`: create/solve/apply/discard runs, manage resources.
 - Applying additionally requires edit permission on each affected issue;
-  issues the user cannot edit block the apply with a clear message.
+  issues the user cannot edit block the apply with a clear message. This
+  includes issues the user cannot see, and fields that the workflow makes
+  read-only.
+- A run plans only issues visible to the user who started it. On the run
+  page, stops at issues the viewer cannot see appear as a bare number,
+  without subject or location.
+- A resource can be linked only to a member of the project.
 
 ## 8. Infrastructure: solver service
 

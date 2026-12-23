@@ -64,7 +64,7 @@ module RedmineGttScheduler
                           .order(:starts_at, :id).to_a
         # Applying changes dates, times, and the assignee, so the note-level
         # editable? is not enough; attribute editing is what we need.
-        not_editable = assignments.reject { |a| a.issue&.attributes_editable?(@user) }
+        not_editable = assignments.reject { |assignment| plan_writable?(assignment) }
         return failure_for(:text_scheduler_not_editable, not_editable) if not_editable.any?
 
         outdated = outdated_assignments(assignments)
@@ -76,6 +76,17 @@ module RedmineGttScheduler
 
         @run.update!(status: SchedulerRun::APPLIED)
         Result.new(success: true, warning: times_warning(assignments))
+      end
+
+      # The edit permission does not imply visibility, for example of a private
+      # issue, and a workflow can make single fields read-only.
+      def plan_writable?(assignment)
+        issue = assignment.issue
+        return false unless issue&.visible?(@user) && issue.attributes_editable?(@user)
+
+        written = %w[start_date due_date]
+        written << 'assigned_to_id' if assignment.scheduler_resource&.user
+        (issue.read_only_attribute_names(@user) & written).empty?
       end
 
       # The attributes applying overwrites, plus the duration the plan is

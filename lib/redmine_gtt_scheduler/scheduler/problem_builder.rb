@@ -36,7 +36,9 @@ module RedmineGttScheduler
 
       def plannable_issues
         @plannable_issues ||= begin
-          scope = @run.project.issues.open
+          # Only what the person who started the run may see. A run containing
+          # other issues could not be applied by them.
+          scope = @run.project.issues.open.visible(@run.user)
                       .where.not(geom: nil)
                       .includes(:issue_datetime, :priority)
           # Custom values are only read by the skills and capacity

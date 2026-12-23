@@ -26,12 +26,17 @@ module RedmineGttScheduler
       # geometry is present and decodes plausibly follows the roads, any
       # other day falls back to straight legs between its own stops,
       # never joining stops of different days.
-      def self.call(assignments, geometries: {})
-        new(assignments, geometries: geometries).call
+      #
+      # visible_issue_ids: ids of the issues the viewer may see, nil for no
+      # restriction. Other stops are left out, and so is the line of any route
+      # containing one, because the line would still lead to it.
+      def self.call(assignments, geometries: {}, visible_issue_ids: nil)
+        new(assignments, geometries: geometries, visible_issue_ids: visible_issue_ids).call
       end
 
-      def initialize(assignments, geometries: {})
+      def initialize(assignments, geometries: {}, visible_issue_ids: nil)
         @assignments = assignments
+        @visible_issue_ids = visible_issue_ids
         @geometries = geometries || {}
         @zone = RedmineGttScheduler.reference_zone
       end
@@ -54,13 +59,16 @@ module RedmineGttScheduler
         features = []
         assignments.group_by { |a| day_of(a) }.sort_by { |day, _| day.to_s }.each do |day, day_stops|
           points = []
-          day_stops.sort_by(&:sequence).each do |assignment|
+          visible_stops = day_stops.select { |stop| visible?(stop) }
+          visible_stops.sort_by(&:sequence).each do |assignment|
             point = Geometry.point_of(assignment.issue&.geom)
             next if point.nil?
 
             points << point
             features << stop_feature(assignment, point, color)
           end
+
+          next if visible_stops.size < day_stops.size
 
           road = road_coordinates(resource_id, day, points)
           if road
@@ -70,6 +78,10 @@ module RedmineGttScheduler
           end
         end
         features
+      end
+
+      def visible?(assignment)
+        @visible_issue_ids.nil? || @visible_issue_ids.include?(assignment.issue_id)
       end
 
       def day_of(assignment)
