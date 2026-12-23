@@ -119,9 +119,13 @@ module RedmineGttScheduler
 
       # Core can move an issue while another one is saved, for example a parent
       # with its subtasks, or an issue planned before the one it has to follow.
+      # A date field that the tracker does not use stays empty.
       def dates_kept?(assignment)
-        planned = [assignment.starts_at, assignment.ends_at].map { |time| time.in_time_zone(@zone).to_date }
-        Issue.where(id: assignment.issue_id).pick(:start_date, :due_date) == planned
+        planned = {start_date: assignment.starts_at, due_date: assignment.ends_at}
+        used = planned.reject { |field, _| assignment.issue.disabled_core_fields.include?(field.to_s) }
+        used.all? do |field, time|
+          Issue.where(id: assignment.issue_id).pick(field) == time.in_time_zone(@zone).to_date
+        end
       end
 
       # redmine_issue_datetime ignores the time setters for trackers it is

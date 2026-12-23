@@ -170,6 +170,17 @@ class RunLifecycleTest < ActiveSupport::TestCase
     assert_nil @issue.reload.start_date
   end
 
+  test 'a tracker without a due date does not block applying' do
+    tracker = @issue.tracker
+    tracker.core_fields = tracker.core_fields - ['due_date']
+    tracker.save!
+    solve
+    result = Applier.call(@run, @user)
+
+    assert result.success?, result.message
+    assert_equal [@day, nil], [@issue.reload.start_date, @issue.due_date]
+  end
+
   test 'a deadlock is reported instead of raised' do
     solve
     Issue.any_instance.stubs(:save!).raises(ActiveRecord::Deadlocked.new('deadlock detected'))
