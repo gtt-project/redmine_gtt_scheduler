@@ -1,0 +1,1163 @@
+# threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
+schema: threat-model-sidecar/v2
+project: redmine_gtt_scheduler
+prose_version: threat-model.md@sha256:7e47c7af97535dc4b5ca87b1f859db6b25560cf51428487cc9bc0f8c71e9e248
+model_status: draft
+triage_policy: strict
+confidence:
+  documented: 113
+  maintainer: 0
+  inferred: 3
+  assumption: 32
+generation:
+  model: Claude Opus 5.6 (claude-opus-5-6)
+  effort: session-default
+  plugins:
+  - threat-model
+  - threat-model-recon
+  - threat-model-surface
+  - threat-model-interview
+  - threat-model-authoring
+  - threat-model-backtest
+  - threat-model-sidecar
+  - threat-model-geolonia
+components:
+- name: run-pages
+  scope: in
+  reachability_precondition: reachable from a request that passed the project module and view_scheduler checks
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- name: planning-workflow
+  scope: in
+  reachability_precondition: reachable from a request that passed the project module and manage_scheduler checks, and from the job queue
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- name: resources
+  scope: in
+  reachability_precondition: reachable from a request that passed the project module and manage_scheduler checks
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- name: solver-exchange
+  scope: in
+  reachability_precondition: 'reachable from a running solve job: from issue data on the way out and from the solver''s answer on the way back'
+  provenance:
+    kind: documented
+    source: docs/design.md, section 2, Solver adapter
+- name: example-solver-stack
+  scope: out
+  reason: 'out of scope per §1.3: an example to copy and adapt, not a production deployment'
+  provenance:
+    kind: documented
+    source: contrib/vroom/README.md, opening paragraphs
+- name: redmine-core-and-gtt
+  scope: out
+  reason: 'out of scope per §1.3: Redmine and the two plugins this one builds on'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: solver-software
+  scope: out
+  reason: 'out of scope per §1.3: separate projects that run as their own service'
+  provenance:
+    kind: documented
+    source: README.md, Architecture
+- name: tests-and-ci
+  scope: out
+  reason: 'out of scope per §1.3: development files that a production Redmine does not load'
+  provenance:
+    kind: assumption
+    question_id: Q1
+host_side_effects:
+- effect: x-database-writes
+  stance: present
+  components:
+  - planning-workflow
+  - resources
+  - solver-exchange
+  conditions: the plugin's own four tables; on apply, dates, times, assignee and a note on each planned issue
+  provenance:
+    kind: documented
+    source: docs/design.md, sections 3 and 5
+- effect: network-sockets
+  stance: present
+  components:
+  - solver-exchange
+  conditions: one HTTP POST per solve to the configured solver address
+  provenance:
+    kind: documented
+    source: README.md, Architecture
+- effect: x-background-jobs
+  stance: present
+  components:
+  - planning-workflow
+  conditions: one job per run
+  provenance:
+    kind: documented
+    source: README.md, Installation
+- effect: x-logging
+  stance: present
+  components:
+  - run-pages
+  - planning-workflow
+  - solver-exchange
+  conditions: crashes of a solve with a short backtrace, failed diagnostics, and replaced backends
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_scheduler/scheduler/solver.rb, call comment
+- effect: child-processes
+  stance: absent
+  components:
+  - run-pages
+  - planning-workflow
+  - resources
+  - solver-exchange
+  conditions: the shipped Ruby starts none
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: filesystem
+  stance: absent
+  components:
+  - run-pages
+  - planning-workflow
+  - resources
+  - solver-exchange
+  conditions: the plugin itself reads and writes no files at run time
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: environment-reads
+  stance: absent
+  components:
+  - run-pages
+  - planning-workflow
+  - resources
+  - solver-exchange
+  conditions: the shipped Ruby reads none
+  provenance:
+    kind: assumption
+    question_id: Q3
+entry_points:
+- id: all-routes-below-projects-project-id
+  component: planning-workflow
+  parameters:
+  - name: identity-of-the-request-resolved-by-redmine
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: module-and-permission-gate'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 7 Permissions
+- id: get-scheduler-runs-and-get-scheduler-runs-id
+  component: run-pages
+  parameters:
+  - name: run-id-looked-up-inside-the-project
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    - data
+    caller_must_enforce: 'none: runs-stay-in-their-project'
+    provenance:
+      kind: documented
+      source: app/controllers/scheduler_runs_controller.rb, find_run
+- id: post-scheduler-runs
+  component: planning-workflow
+  parameters:
+  - name: first-and-last-day-at-most-14
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    caller_must_enforce: 'none: planning-range-capped'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 3 Data model
+  - name: ids-of-the-resources-to-plan-with
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: runs-stay-in-their-project'
+    provenance:
+      kind: documented
+      source: app/controllers/scheduler_runs_controller.rb, selected_resources comment
+  - name: number-of-runs-started
+    attacker_controllable: true
+    control_kinds:
+    - rate
+    obligation_id: grant-manage-scheduler-to-dispatchers
+    caller_must_enforce: grant manage_scheduler only to dispatchers
+    provenance:
+      kind: assumption
+      question_id: Q8
+- id: post-scheduler-runs-id-apply-and-discard
+  component: planning-workflow
+  parameters:
+  - name: run-id
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: apply-needs-issue-edit-rights'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 7 Permissions
+- id: scheduler-resources-list-new-create-edit-update-delete
+  component: resources
+  parameters:
+  - name: name-start-and-end-point-hours-break
+    attacker_controllable: true
+    control_kinds:
+    - data
+    obligation_id: grant-manage-scheduler-to-dispatchers
+    caller_must_enforce: grant manage_scheduler only to dispatchers
+    provenance:
+      kind: documented
+      source: docs/design.md, section 3 Data model
+- id: solve-job
+  component: planning-workflow
+  parameters:
+  - name: run-id-from-the-job-queue
+    attacker_controllable: false
+    control_kinds:
+    - resource-name
+    obligation_id: keep-the-job-queue-private
+    caller_must_enforce: keep the job queue private to Redmine
+    provenance:
+      kind: assumption
+      question_id: Q11
+- id: issues-of-the-project
+  component: solver-exchange
+  parameters:
+  - name: location-dates-times-effort-priority-relations-and
+    attacker_controllable: true
+    control_kinds:
+    - data
+    obligation_id: review-before-apply
+    caller_must_enforce: review a proposal before applying it
+    provenance:
+      kind: documented
+      source: docs/design.md, section 4 Mapping
+  - name: number-of-open-issues-with-a-location
+    attacker_controllable: true
+    control_kinds:
+    - size
+    obligation_id: limit-the-solver-service
+    caller_must_enforce: set size and time limits in the solver service
+    provenance:
+      kind: assumption
+      question_id: Q8
+- id: solver-answer
+  component: solver-exchange
+  parameters:
+  - name: json-with-routes-steps-unassigned-ids-and
+    attacker_controllable: false
+    control_kinds:
+    - data
+    - size
+    obligation_id: private-solver-network
+    caller_must_enforce: run the solver on a private network
+    provenance:
+      kind: documented
+      source: docs/design.md, section 8 Infrastructure
+- id: plugin-settings
+  component: solver-exchange
+  parameters:
+  - name: solver-address-backend-timeout-default-service-time
+    attacker_controllable: false
+    control_kinds:
+    - data
+    - resource-name
+    obligation_id: trusted-solver-address
+    caller_must_enforce: set the solver address to a service you run
+    provenance:
+      kind: documented
+      source: README.md, Installation
+contract_dimensions:
+- component: run-pages
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: numbers come from stored plans
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- component: run-pages
+  dimension: failure-atomicity
+  status: not-applicable
+  conditions: read-only pages
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- component: run-pages
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat lists per resource and day
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- component: run-pages
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- component: run-pages
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: stored answers that are not usable JSON objects or road lines do not break the page
+  property_id: stored-answers-read-safely
+  provenance:
+    kind: documented
+    source: app/models/scheduler_run.rb, parsed_response comment
+- component: run-pages
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: a deleted resource does not break the page
+  property_id: stored-answers-read-safely
+  provenance:
+    kind: documented
+    source: app/controllers/scheduler_runs_controller.rb, show comment
+- component: run-pages
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: no shared state
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- component: run-pages
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: the reasons for unplanned issues are computed again on every view
+  property_id: size-limits
+  provenance:
+    kind: assumption
+    question_id: Q8
+- component: run-pages
+  dimension: x-authorization
+  status: claimed
+  conditions: the project module and view_scheduler are checked on every request
+  property_id: module-and-permission-gate
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- component: planning-workflow
+  dimension: numeric-domain
+  status: claimed
+  conditions: a run covers at most 14 days
+  property_id: planning-range-capped
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: planning-workflow
+  dimension: failure-atomicity
+  status: claimed
+  conditions: apply writes all planned issues or none
+  property_id: apply-all-or-nothing
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment
+- component: planning-workflow
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: a run is a flat list of stops
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: planning-workflow
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code; adapters are covered by solver-exchange
+  provenance:
+    kind: documented
+    source: docs/design.md, section 2, Solver adapter
+- component: planning-workflow
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: the job carries only a run id
+  provenance:
+    kind: assumption
+    question_id: Q11
+- component: planning-workflow
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: every run ends in a final status, also after a crash
+  property_id: run-always-ends
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- component: planning-workflow
+  dimension: concurrency-reentrancy
+  status: unresolved
+  conditions: whether solving, applying and discarding the same run at the same time are kept apart
+  provenance:
+    kind: inferred
+    question_id: Q9
+- component: planning-workflow
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: no limit on the number of runs
+  property_id: size-limits
+  provenance:
+    kind: assumption
+    question_id: Q8
+- component: planning-workflow
+  dimension: x-authorization
+  status: claimed
+  conditions: every route checks the module and one permission; apply also checks the right to edit each issue
+  property_id: apply-needs-issue-edit-rights
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- component: resources
+  dimension: numeric-domain
+  status: unresolved
+  conditions: which number ranges are refused for coordinates, breaks and capacity
+  provenance:
+    kind: inferred
+    question_id: Q9
+- component: resources
+  dimension: failure-atomicity
+  status: not-applicable
+  conditions: one row per save
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: resources
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat rows
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: resources
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: resources
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: skills and days are stored as JSON lists of names and weekdays
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: resources
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: a resource that is part of a plan cannot be deleted
+  property_id: used-resources-are-kept
+  provenance:
+    kind: documented
+    source: app/models/scheduler_resource.rb, restrict_with_error
+- component: resources
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: last write wins on one row
+  provenance:
+    kind: assumption
+    question_id: Q9
+- component: resources
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: constant work per request
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- component: resources
+  dimension: x-authorization
+  status: claimed
+  conditions: the project module and manage_scheduler are checked on every request
+  property_id: module-and-permission-gate
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- component: solver-exchange
+  dimension: numeric-domain
+  status: claimed
+  conditions: a road line outside the valid ranges, or far from all stops, is not drawn
+  property_id: stored-answers-read-safely
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- component: solver-exchange
+  dimension: failure-atomicity
+  status: claimed
+  conditions: a solver error, a timeout or an answer that is not JSON fails the run and stores no plan
+  property_id: run-always-ends
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- component: solver-exchange
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: an issue in several shipment relations is left out with a reason
+  provenance:
+    kind: documented
+    source: docs/design.md, section 4 Mapping
+- component: solver-exchange
+  dimension: callback-execution
+  status: disclaimed
+  conditions: a registered adapter runs with all rights of Redmine
+  property_id: backend-sandbox
+  provenance:
+    kind: documented
+    source: docs/design.md, section 2, Solver adapter
+- component: solver-exchange
+  dimension: serialization-reconstruction
+  status: disclaimed
+  conditions: the content of the answer is taken from the solver
+  property_id: plan-correctness
+  provenance:
+    kind: assumption
+    question_id: Q2
+- component: solver-exchange
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: ids in a request are made for that request only
+  provenance:
+    kind: documented
+    source: docs/design.md, section 4 Mapping
+- component: solver-exchange
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: one request per run
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- component: solver-exchange
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: the number of issues, and with it the request, grows with the project
+  property_id: size-limits
+  provenance:
+    kind: assumption
+    question_id: Q8
+- component: solver-exchange
+  dimension: x-outbound-requests
+  status: claimed
+  conditions: the destination comes only from the plugin settings
+  property_id: solver-address-from-settings
+  provenance:
+    kind: documented
+    source: docs/design.md, section 8 Infrastructure
+- component: solver-exchange
+  dimension: x-data-minimization
+  status: unresolved
+  conditions: which issue data may leave Redmine towards the solver
+  provenance:
+    kind: inferred
+    question_id: Q6
+outputs:
+- component: solver-exchange
+  channel: request-to-the-solver
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: docs/design.md, section 4 Mapping
+  invariants: []
+  downstream_must_not_assume:
+  - id: request-to-the-solver-assumptions
+    statement: 'that locations are anonymous: a start point can be somebody''s home'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 4 Mapping
+- component: run-pages
+  channel: run-pages
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+  invariants: []
+  downstream_must_not_assume:
+  - id: run-pages-assumptions
+    statement: that a proposal is final or that arrival times are exact
+    provenance:
+      kind: documented
+      source: docs/design.md, section 5 Workflow
+- component: run-pages
+  channel: map-data-inside-the-run-page
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+  invariants: []
+  downstream_must_not_assume:
+  - id: map-data-inside-the-run-page-assumptions
+    statement: 'that a line is always a real road: straight lines are labelled as such'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 6 UI
+- component: planning-workflow
+  channel: changes-to-issues-on-apply
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, times_warning comment
+  invariants: []
+  downstream_must_not_assume:
+  - id: changes-to-issues-on-apply-assumptions
+    statement: that times were stored when a warning says they were not
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, times_warning comment
+- component: planning-workflow
+  channel: stored-request-and-answer
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+  invariants: []
+  downstream_must_not_assume:
+  - id: stored-request-and-answer-assumptions
+    statement: that coordinates disappear when an issue is moved or deleted
+    provenance:
+      kind: documented
+      source: docs/design.md, section 3 Data model
+adversaries:
+- name: anonymous-or-signed-in-user-without-scheduler-permissions
+  scope: in
+  capabilities:
+  - send-any-request-to-any-route
+  excluded_capabilities:
+  - holds-neither-view-scheduler-nor-manage-scheduler-in-the-project
+  goals:
+  - read-plans
+  - change-issues-or-resources
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- name: viewer
+  scope: in
+  capabilities:
+  - open-every-run-of-the-project
+  excluded_capabilities:
+  - cannot-start-apply-or-discard-runs
+  - cannot-manage-resources
+  goals:
+  - change-plans
+  - reach-another-project-s-plans
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- name: dispatcher
+  scope: in
+  capabilities:
+  - start-apply-and-discard-runs
+  - enter-any-resource-data
+  excluded_capabilities:
+  - cannot-edit-issues-that-redmine-does-not-let-them-edit
+  - cannot-change-plugin-settings
+  goals:
+  - change-issues-they-may-not-edit
+  - reach-another-project-s-data
+  - overload-the-solver
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- name: state-author
+  scope: in
+  capabilities:
+  - choose-location-dates-effort-custom-values-and-relations-of-issues-they-may-edit
+  excluded_capabilities:
+  - holds-no-scheduler-permission-through-this-role
+  goals:
+  - distort-a-plan
+  - make-solving-fail-or-take-long
+  provenance:
+    kind: assumption
+    question_id: Q1
+- name: someone-on-the-network-between-redmine-and-the
+  scope: out
+  capabilities:
+  - read-and-change-requests-and-answers
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: assumption
+    question_id: Q11
+- name: administrator-operator-or-author-of-an-installed-backend
+  scope: out
+  capabilities:
+  - control-settings-code-and-database
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: assumption
+    question_id: Q11
+dependency_policy:
+  zero_runtime_dependencies: false
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+dependencies:
+- name: redmine-core
+  relied_on_for: authentication, project permissions, the right to edit an issue, journals and CSRF protection
+  relied_on_properties:
+  - authentication
+  - project-permissions
+  - issue-edit-rules
+  - csrf-protection
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- name: redmine-gtt
+  relied_on_for: issue geometry, the map and the safe display of map popups
+  relied_on_properties:
+  - geometry-storage
+  - map-rendering
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: redmine-issue-datetime
+  relied_on_for: the reference zone and the storage of start and due times
+  relied_on_properties:
+  - time-storage
+  - reference-zone
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: vroom-express-vroom-and-osrm
+  relied_on_for: a feasible plan for the given request, within their own size and time limits
+  relied_on_properties:
+  - plan-feasibility
+  - request-limits
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: rails-and-ruby-s-net-http
+  relied_on_for: bound query parameters, escaping in views, transactions, job delivery, and timeouts
+  relied_on_properties:
+  - parameter-binding
+  - output-escaping
+  - transactional-save
+  - http-timeouts
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: assumption
+    question_id: Q7
+build_policy:
+  security_relevant_flags_present: true
+  provenance:
+    kind: documented
+    source: README.md, Installation
+build_flags:
+- name: solver-address
+  default: http://vroom:3000
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: solver-address-from-settings
+    effect: preserves
+  provenance:
+    kind: documented
+    source: README.md, Installation
+- name: solver-reachable-from-untrusted-networks
+  default: 'no'
+  security_relevant: true
+  maintainer_stance: unsupported
+  affects_properties:
+  - property_id: run-always-ends
+    effect: narrows
+  provenance:
+    kind: documented
+    source: docs/design.md, section 8 Infrastructure
+- name: solver-backend
+  default: vroom_express
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: solver-address-from-settings
+    effect: voids
+  provenance:
+    kind: documented
+    source: docs/design.md, section 2, Solver adapter
+- name: solver-timeout
+  default: 60 seconds
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: init.rb, default settings
+- name: road-geometry
+  default: 'on'
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- name: skills-field-capacity-field-shipment-relation
+  default: 'off'
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: docs/design.md, section 4 Mapping
+- name: permissions-view-scheduler-and-manage-scheduler
+  default: not granted
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: module-and-permission-gate
+    effect: preserves
+  provenance:
+    kind: documented
+    source: init.rb, project_module block
+properties_claimed:
+- id: module-and-permission-gate
+  kind: authentication
+  components:
+  - run-pages
+  - planning-workflow
+  - resources
+  tier: security-critical
+  conditions: 'Every route needs the project module and either view_scheduler (run list and run page) or manage_scheduler (everything else). manage_scheduler can be granted only to members (app/controllers/scheduler_runs_controller.rb:8). Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: init.rb, project_module block
+- id: apply-needs-issue-edit-rights
+  kind: integrity
+  components:
+  - planning-workflow
+  tier: security-critical
+  conditions: 'Applying a run needs manage_scheduler and also Redmine''s permission to edit the attributes of every planned issue. One issue the user cannot edit stops the whole apply (lib/redmine_gtt_scheduler/scheduler/solution_applier.rb:33). Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- id: nothing-written-before-apply
+  kind: integrity
+  components:
+  - planning-workflow
+  - solver-exchange
+  tier: correctness-only
+  conditions: 'Starting, solving or discarding a run changes no issue. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- id: runs-stay-in-their-project
+  kind: integrity
+  components:
+  - run-pages
+  - planning-workflow
+  - resources
+  tier: security-critical
+  conditions: 'Runs and resources are looked up inside the project of the request. The id of another project''s resource in the form is ignored. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: app/controllers/scheduler_runs_controller.rb, find_run and selected_resources
+- id: solver-address-from-settings
+  kind: integrity
+  components:
+  - solver-exchange
+  tier: security-critical
+  conditions: 'The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:93). Voided by: choosing another registered backend, which then decides for itself.'
+  violation_symptoms:
+  - x-ssrf
+  provenance:
+    kind: documented
+    source: docs/design.md, section 8 Infrastructure
+- id: apply-all-or-nothing
+  kind: integrity
+  components:
+  - planning-workflow
+  tier: correctness-only
+  conditions: 'The apply step changes all planned issues in one transaction, or none. Every change is in the issue history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment
+- id: run-always-ends
+  kind: availability
+  components:
+  - planning-workflow
+  - solver-exchange
+  tier: correctness-only
+  conditions: 'A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed.'
+  violation_symptoms:
+  - hang
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- id: planning-range-capped
+  kind: resource-bound
+  components:
+  - planning-workflow
+  tier: correctness-only
+  conditions: 'One run plans at most 14 days. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - x-oversized-request
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- id: stored-answers-read-safely
+  kind: availability
+  components:
+  - run-pages
+  - solver-exchange
+  tier: correctness-only
+  conditions: 'The run page can show every stored run. An answer that cannot be parsed, or a road line that cannot be decoded, does not break it. The map falls back to straight lines and says so. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - crash
+  provenance:
+    kind: documented
+    source: docs/design.md, section 6 UI
+- id: used-resources-are-kept
+  kind: integrity
+  components:
+  - resources
+  tier: correctness-only
+  conditions: 'A resource that a plan uses cannot be deleted. It can be made inactive. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: app/models/scheduler_resource.rb, restrict_with_error
+properties_disclaimed:
+- id: solver-authentication
+  components:
+  - solver-exchange
+  conditions: 'Authentication towards the solver, or a check that an answer really comes from it. stated: a private network is assumed'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: documented
+    source: docs/design.md, section 8 Infrastructure
+- id: transport-to-the-solver
+  components:
+  - solver-exchange
+  conditions: Encryption of the solver traffic. The default address uses http; an https address works. absence-based
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: assumption
+    question_id: Q11
+- id: plan-correctness
+  components:
+  - solver-exchange
+  - planning-workflow
+  conditions: A plan that is optimal, feasible in real traffic, or safe to follow without review. absence-based
+  tier: correctness-only
+  false_friend: true
+  provenance:
+    kind: assumption
+    question_id: Q2
+- id: unassigned-reasons-from-the-solver
+  components:
+  - run-pages
+  conditions: The solver's own reason why an issue was left out. The plugin derives one from current data. stated
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- id: backend-sandbox
+  components:
+  - solver-exchange
+  conditions: Isolation of other solver backends. An adapter is Ruby code inside Redmine. stated by the interface
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: docs/design.md, section 2, Solver adapter
+- id: size-limits
+  components:
+  - run-pages
+  - planning-workflow
+  - resources
+  - solver-exchange
+  conditions: A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. absence-based; only the days are capped
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: assumption
+    question_id: Q8
+- id: payload-expiry
+  components:
+  - planning-workflow
+  - solver-exchange
+  conditions: 'Removal of stored requests and answers. They stay with the run, coordinates included. stated: kept for debugging and to repeat a run'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: documented
+    source: docs/design.md, section 3 Data model
+- id: times-for-every-tracker
+  components:
+  - planning-workflow
+  conditions: Times on issues whose tracker is not enabled in redmine_issue_datetime. Those issues get only dates and the assignee, and a warning is shown. stated
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: README.md, Installation
+downstream_responsibilities:
+- id: keep-the-solver-private
+  component: solver-exchange
+  statement: Run the solver on a network that only Redmine can reach, and put access control in front of it before opening it further.
+  enforces:
+  - private-solver-network
+  - solver-authentication
+  - transport-to-the-solver
+  provenance:
+    kind: documented
+    source: docs/design.md, section 8 Infrastructure
+- id: use-your-own-solver
+  component: solver-exchange
+  statement: Set the solver address to a service you run. A public service would receive the locations of issues and workers.
+  enforces:
+  - trusted-solver-address
+  provenance:
+    kind: assumption
+    question_id: Q6
+- id: set-solver-limits
+  component: solver-exchange
+  statement: Set limits for request size, number of locations and computing time in the solver service.
+  enforces:
+  - limit-the-solver-service
+  - size-limits
+  provenance:
+    kind: documented
+    source: contrib/vroom/conf/config.yml, cliArgs
+- id: grant-scheduler-permissions-deliberately
+  component: planning-workflow
+  statement: Grant manage_scheduler to dispatchers and view_scheduler to people who may see plans and worker names.
+  enforces:
+  - grant-manage-scheduler-to-dispatchers
+  - module-and-permission-gate
+  provenance:
+    kind: documented
+    source: README.md, Installation
+- id: review-a-proposal
+  component: planning-workflow
+  statement: 'Dispatchers: review a proposal before applying it. Issue authors influence it through locations, dates and effort.'
+  enforces:
+  - review-before-apply
+  - plan-correctness
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+- id: protect-stored-locations
+  component: planning-workflow
+  statement: Treat the scheduler tables and their backups as location data about workers and sites. Prefer a depot over a home address as the start point.
+  enforces:
+  - payload-expiry
+  provenance:
+    kind: assumption
+    question_id: Q7
+- id: run-a-job-worker
+  component: planning-workflow
+  statement: Keep a job worker running when you use a queue backend, and keep the queue private to Redmine.
+  enforces:
+  - run-always-ends
+  - keep-the-job-queue-private
+  provenance:
+    kind: documented
+    source: README.md, Installation
+- id: enable-trackers-for-times
+  component: planning-workflow
+  statement: Enable the planned trackers in redmine_issue_datetime.
+  enforces:
+  - times-for-every-tracker
+  provenance:
+    kind: documented
+    source: README.md, Installation
+known_misuses:
+- id: publishing-the-example-solver-stack-on-the
+  components:
+  - solver-exchange
+  pattern: Publishing the example solver stack on the internet
+  safer_alternative: keep it on an internal network
+  provenance:
+    kind: documented
+    source: contrib/vroom/README.md, opening paragraphs
+- id: pointing-the-solver-address-at-redmine-itself
+  components:
+  - solver-exchange
+  pattern: Pointing the solver address at Redmine itself or at a third-party service
+  safer_alternative: use the address of your own vroom-express
+  provenance:
+    kind: documented
+    source: init.rb, vroom_url comment
+- id: using-home-addresses-as-start-points-without
+  components:
+  - resources
+  - run-pages
+  pattern: Using home addresses as start points without telling the workers
+  safer_alternative: use a depot, or agree on it first
+  provenance:
+    kind: assumption
+    question_id: Q7
+known_non_findings:
+- id: derived-unassigned-reason
+  symptom: wrong-output
+  components:
+  - run-pages
+  tool_pattern: '"the reason shown for an unplanned issue does not match the solver"'
+  conditions: the reason is shown under the heading that says it was derived locally, and the issue really was left out
+  discharged_by:
+  - unassigned-reasons-from-the-solver
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
+dispositions:
+- VALID
+- VALID-HARDENING
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'BY-DESIGN: property-disclaimed'
+- KNOWN-NON-FINDING
+- MODEL-GAP
+disposition_precedence:
+- KNOWN-NON-FINDING
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'BY-DESIGN: property-disclaimed'
+- VALID
+- VALID-HARDENING
+- MODEL-GAP

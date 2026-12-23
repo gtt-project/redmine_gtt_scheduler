@@ -1,0 +1,564 @@
+{
+  "spec_version": 1,
+  "repository": "https://github.com/gtt-project/redmine_gtt_scheduler",
+  "commit": "eba1e418bac6ab75ea06e01e3f50a57f7ce442ac",
+  "date": "2026-12-24",
+  "scope_subpath": null,
+  "description": "The plugin runs inside one Redmine process, on Redmine 6.0 or later with\n`redmine_gtt` and `redmine_issue_datetime` *(documented, README.md,\nRequirements)*. The solver, by default vroom-express with VROOM and OSRM, is a\nseparate service on an internal network *(documented, docs/design.md, section 8\nInfrastructure)*. The project calls itself early development without a release\nyet *(documented, README.md, Status)*.",
+  "confidence": {
+    "documented": 113,
+    "inferred": 35
+  },
+  "components": [
+    {
+      "name": "run-pages",
+      "entry_points": [
+        "get-scheduler-runs-and-get-scheduler-runs-id"
+      ],
+      "touches": [],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 6 UI"
+    },
+    {
+      "name": "planning-workflow",
+      "entry_points": [
+        "all-routes-below-projects-project-id",
+        "post-scheduler-runs",
+        "post-scheduler-runs-id-apply-and-discard",
+        "solve-job"
+      ],
+      "touches": [],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 5 Workflow"
+    },
+    {
+      "name": "resources",
+      "entry_points": [
+        "scheduler-resources-list-new-create-edit-update-delete"
+      ],
+      "touches": [],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 3 Data model"
+    },
+    {
+      "name": "solver-exchange",
+      "entry_points": [
+        "issues-of-the-project",
+        "solver-answer",
+        "plugin-settings"
+      ],
+      "touches": [
+        "network"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 2, Solver adapter"
+    }
+  ],
+  "out_of_scope": [
+    {
+      "item": "example-solver-stack",
+      "reason": "out of scope per §1.3: an example to copy and adapt, not a production deployment",
+      "provenance": "documented",
+      "source": "contrib/vroom/README.md, opening paragraphs"
+    },
+    {
+      "item": "redmine-core-and-gtt",
+      "reason": "out of scope per §1.3: Redmine and the two plugins this one builds on",
+      "provenance": "documented",
+      "source": "README.md, Requirements"
+    },
+    {
+      "item": "solver-software",
+      "reason": "out of scope per §1.3: separate projects that run as their own service",
+      "provenance": "documented",
+      "source": "README.md, Architecture"
+    },
+    {
+      "item": "tests-and-ci",
+      "reason": "out of scope per §1.3: development files that a production Redmine does not load",
+      "provenance": "inferred",
+      "source": "open question Q1"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "component": "run-pages",
+      "boundary": "`run-pages`: reachable from a request that passed the project module and `view_scheduler` checks.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from a request that passed the project module and view_scheduler checks"
+    },
+    {
+      "component": "planning-workflow",
+      "boundary": "`planning-workflow`: reachable from a request that passed the project module and `manage_scheduler` checks, and from the job queue.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from a request that passed the project module and manage_scheduler checks, and from the job queue"
+    },
+    {
+      "component": "resources",
+      "boundary": "`resources`: reachable from a request that passed the project module and `manage_scheduler` checks.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from a request that passed the project module and manage_scheduler checks"
+    },
+    {
+      "component": "solver-exchange",
+      "boundary": "`solver-exchange`: reachable from a running solve job: from issue data on the way out and from the solver's answer on the way back.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from a running solve job: from issue data on the way out and from the solver's answer on the way back"
+    }
+  ],
+  "entry_points": [
+    {
+      "entry_point": "all-routes-below-projects-project-id",
+      "parameter": "identity-of-the-request-resolved-by-redmine",
+      "attacker_controllable": "yes",
+      "component": "planning-workflow",
+      "caller_must_enforce": "none: module-and-permission-gate",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "entry_point": "get-scheduler-runs-and-get-scheduler-runs-id",
+      "parameter": "run-id-looked-up-inside-the-project",
+      "attacker_controllable": "yes",
+      "component": "run-pages",
+      "caller_must_enforce": "none: runs-stay-in-their-project",
+      "provenance": "documented",
+      "source": "app/controllers/scheduler_runs_controller.rb, find_run"
+    },
+    {
+      "entry_point": "post-scheduler-runs",
+      "parameter": "first-and-last-day-at-most-14",
+      "attacker_controllable": "yes",
+      "component": "planning-workflow",
+      "caller_must_enforce": "none: planning-range-capped",
+      "provenance": "documented",
+      "source": "docs/design.md, section 3 Data model"
+    },
+    {
+      "entry_point": "post-scheduler-runs",
+      "parameter": "ids-of-the-resources-to-plan-with",
+      "attacker_controllable": "yes",
+      "component": "planning-workflow",
+      "caller_must_enforce": "none: runs-stay-in-their-project",
+      "provenance": "documented",
+      "source": "app/controllers/scheduler_runs_controller.rb, selected_resources comment"
+    },
+    {
+      "entry_point": "post-scheduler-runs",
+      "parameter": "number-of-runs-started",
+      "attacker_controllable": "yes",
+      "component": "planning-workflow",
+      "caller_must_enforce": "grant manage_scheduler only to dispatchers",
+      "provenance": "inferred",
+      "source": "open question Q8"
+    },
+    {
+      "entry_point": "post-scheduler-runs-id-apply-and-discard",
+      "parameter": "run-id",
+      "attacker_controllable": "yes",
+      "component": "planning-workflow",
+      "caller_must_enforce": "none: apply-needs-issue-edit-rights",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "entry_point": "scheduler-resources-list-new-create-edit-update-delete",
+      "parameter": "name-start-and-end-point-hours-break",
+      "attacker_controllable": "yes",
+      "component": "resources",
+      "caller_must_enforce": "grant manage_scheduler only to dispatchers",
+      "provenance": "documented",
+      "source": "docs/design.md, section 3 Data model"
+    },
+    {
+      "entry_point": "solve-job",
+      "parameter": "run-id-from-the-job-queue",
+      "attacker_controllable": "no",
+      "component": "planning-workflow",
+      "caller_must_enforce": "keep the job queue private to Redmine",
+      "provenance": "inferred",
+      "source": "open question Q11"
+    },
+    {
+      "entry_point": "issues-of-the-project",
+      "parameter": "location-dates-times-effort-priority-relations-and",
+      "attacker_controllable": "yes",
+      "component": "solver-exchange",
+      "caller_must_enforce": "review a proposal before applying it",
+      "provenance": "documented",
+      "source": "docs/design.md, section 4 Mapping"
+    },
+    {
+      "entry_point": "issues-of-the-project",
+      "parameter": "number-of-open-issues-with-a-location",
+      "attacker_controllable": "yes",
+      "component": "solver-exchange",
+      "caller_must_enforce": "set size and time limits in the solver service",
+      "provenance": "inferred",
+      "source": "open question Q8"
+    },
+    {
+      "entry_point": "solver-answer",
+      "parameter": "json-with-routes-steps-unassigned-ids-and",
+      "attacker_controllable": "no",
+      "component": "solver-exchange",
+      "caller_must_enforce": "run the solver on a private network",
+      "provenance": "documented",
+      "source": "docs/design.md, section 8 Infrastructure"
+    },
+    {
+      "entry_point": "plugin-settings",
+      "parameter": "solver-address-backend-timeout-default-service-time",
+      "attacker_controllable": "no",
+      "component": "solver-exchange",
+      "caller_must_enforce": "set the solver address to a service you run",
+      "provenance": "documented",
+      "source": "README.md, Installation"
+    }
+  ],
+  "environment": {
+    "assumes": [
+      "**Runtime**: Redmine 6.0 or later. CI covers Redmine 6.1 on Ruby 3.4, and Redmine 7.0 on Ruby 3.4 and 4.0, with PostGIS.",
+      "**Background jobs**: solving runs as an ActiveJob job. With a queue backend, a worker must be running.",
+      "**Clock**: all planned times use the reference zone of `redmine_issue_datetime`."
+    ],
+    "does_not": [
+      "**Solver network**: the solver is reached on a private network and has no authentication of its own."
+    ],
+    "provenance": "inferred"
+  },
+  "build_variants": [
+    {
+      "name": "solver-address",
+      "default": "http://vroom:3000",
+      "effect": "preserves solver-address-from-settings",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "README.md, Installation"
+    },
+    {
+      "name": "solver-reachable-from-untrusted-networks",
+      "default": "no",
+      "effect": "narrows run-always-ends",
+      "discouraged": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 8 Infrastructure"
+    },
+    {
+      "name": "solver-backend",
+      "default": "vroom_express",
+      "effect": "voids solver-address-from-settings",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "docs/design.md, section 2, Solver adapter"
+    },
+    {
+      "name": "solver-timeout",
+      "default": "60 seconds",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "init.rb, default settings"
+    },
+    {
+      "name": "road-geometry",
+      "default": "on",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "docs/design.md, section 6 UI"
+    },
+    {
+      "name": "skills-field-capacity-field-shipment-relation",
+      "default": "off",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "docs/design.md, section 4 Mapping"
+    },
+    {
+      "name": "permissions-view-scheduler-and-manage-scheduler",
+      "default": "not granted",
+      "effect": "preserves module-and-permission-gate",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "init.rb, project_module block"
+    }
+  ],
+  "adversaries": {
+    "in_scope": [
+      "anonymous-or-signed-in-user-without-scheduler-permissions",
+      "viewer",
+      "dispatcher",
+      "state-author"
+    ],
+    "out_of_scope": [
+      "someone-on-the-network-between-redmine-and-the",
+      "administrator-operator-or-author-of-an-installed-backend"
+    ],
+    "provenance": "inferred"
+  },
+  "properties_provided": [
+    {
+      "property": "module-and-permission-gate",
+      "violation_symptom": "x-auth-bypass",
+      "severity_tier": "security",
+      "conditions": "Every route needs the project module and either view_scheduler (run list and run page) or manage_scheduler (everything else). manage_scheduler can be granted only to members (app/controllers/scheduler_runs_controller.rb:8). Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "init.rb, project_module block"
+    },
+    {
+      "property": "apply-needs-issue-edit-rights",
+      "violation_symptom": "x-auth-bypass",
+      "severity_tier": "security",
+      "conditions": "Applying a run needs manage_scheduler and also Redmine's permission to edit the attributes of every planned issue. One issue the user cannot edit stops the whole apply (lib/redmine_gtt_scheduler/scheduler/solution_applier.rb:33). Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "property": "nothing-written-before-apply",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "Starting, solving or discarding a run changes no issue. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 5 Workflow"
+    },
+    {
+      "property": "runs-stay-in-their-project",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "Runs and resources are looked up inside the project of the request. The id of another project's resource in the form is ignored. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "app/controllers/scheduler_runs_controller.rb, find_run and selected_resources"
+    },
+    {
+      "property": "solver-address-from-settings",
+      "violation_symptom": "x-ssrf",
+      "severity_tier": "security",
+      "conditions": "The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:93). Voided by: choosing another registered backend, which then decides for itself.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 8 Infrastructure"
+    },
+    {
+      "property": "apply-all-or-nothing",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "The apply step changes all planned issues in one transaction, or none. Every change is in the issue history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment"
+    },
+    {
+      "property": "run-always-ends",
+      "violation_symptom": "hang",
+      "severity_tier": "correctness",
+      "conditions": "A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 5 Workflow"
+    },
+    {
+      "property": "planning-range-capped",
+      "violation_symptom": "x-oversized-request",
+      "severity_tier": "correctness",
+      "conditions": "One run plans at most 14 days. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 3 Data model"
+    },
+    {
+      "property": "stored-answers-read-safely",
+      "violation_symptom": "crash",
+      "severity_tier": "correctness",
+      "conditions": "The run page can show every stored run. An answer that cannot be parsed, or a road line that cannot be decoded, does not break it. The map falls back to straight lines and says so. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 6 UI"
+    },
+    {
+      "property": "used-resources-are-kept",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "A resource that a plan uses cannot be deleted. It can be made inactive. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "app/models/scheduler_resource.rb, restrict_with_error"
+    }
+  ],
+  "properties_not_provided": [
+    {
+      "property": "solver-authentication",
+      "reason": "Authentication towards the solver, or a check that an answer really comes from it. stated: a private network is assumed",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "docs/design.md, section 8 Infrastructure"
+    },
+    {
+      "property": "transport-to-the-solver",
+      "reason": "Encryption of the solver traffic. The default address uses http; an https address works. absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q11"
+    },
+    {
+      "property": "plan-correctness",
+      "reason": "A plan that is optimal, feasible in real traffic, or safe to follow without review. absence-based",
+      "false_friend": true,
+      "provenance": "inferred",
+      "source": "open question Q2"
+    },
+    {
+      "property": "unassigned-reasons-from-the-solver",
+      "reason": "The solver's own reason why an issue was left out. The plugin derives one from current data. stated",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "docs/design.md, section 5 Workflow"
+    },
+    {
+      "property": "backend-sandbox",
+      "reason": "Isolation of other solver backends. An adapter is Ruby code inside Redmine. stated by the interface",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 2, Solver adapter"
+    },
+    {
+      "property": "size-limits",
+      "reason": "A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. absence-based; only the days are capped",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q8"
+    },
+    {
+      "property": "payload-expiry",
+      "reason": "Removal of stored requests and answers. They stay with the run, coordinates included. stated: kept for debugging and to repeat a run",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "docs/design.md, section 3 Data model"
+    },
+    {
+      "property": "times-for-every-tracker",
+      "reason": "Times on issues whose tracker is not enabled in redmine_issue_datetime. Those issues get only dates and the assignee, and a warning is shown. stated",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "README.md, Installation"
+    }
+  ],
+  "attack_classes": [
+    "read-plans",
+    "change-issues-or-resources",
+    "change-plans",
+    "reach-another-project-s-plans",
+    "change-issues-they-may-not-edit",
+    "reach-another-project-s-data",
+    "overload-the-solver",
+    "distort-a-plan",
+    "make-solving-fail-or-take-long"
+  ],
+  "downstream_responsibilities": [
+    "Run the solver on a network that only Redmine can reach, and put access control in front of it before opening it further.",
+    "Set the solver address to a service you run. A public service would receive the locations of issues and workers.",
+    "Set limits for request size, number of locations and computing time in the solver service.",
+    "Grant manage_scheduler to dispatchers and view_scheduler to people who may see plans and worker names.",
+    "Dispatchers: review a proposal before applying it. Issue authors influence it through locations, dates and effort.",
+    "Treat the scheduler tables and their backups as location data about workers and sites. Prefer a depot over a home address as the start point.",
+    "Keep a job worker running when you use a queue backend, and keep the queue private to Redmine.",
+    "Enable the planned trackers in redmine_issue_datetime."
+  ],
+  "known_misuse": [
+    {
+      "pattern": "Publishing the example solver stack on the internet",
+      "why_unsafe": "**Publishing the example solver stack on the internet.** It has no authentication, and anyone could use it. Instead: keep it on an internal network.",
+      "instead": "keep it on an internal network"
+    },
+    {
+      "pattern": "Pointing the solver address at Redmine itself or at a third-party service",
+      "why_unsafe": "**Pointing the solver address at Redmine itself or at a third-party service.** Every solve then fails, or sends locations to somebody else. Instead: use the address of your own vroom-express.",
+      "instead": "use the address of your own vroom-express"
+    },
+    {
+      "pattern": "Using home addresses as start points without telling the workers",
+      "why_unsafe": "**Using home addresses as start points without telling the workers.** Everyone who can see the plans or read the database can learn them. Instead: use a depot, or agree on it first.",
+      "instead": "use a depot, or agree on it first"
+    }
+  ],
+  "known_non_findings": [
+    {
+      "reported_as": "\"the reason shown for an unplanned issue does not match the solver\"",
+      "why_safe": "Covers run-pages; symptom 'wrong-output'. Exact-match conditions (§1.15): the reason is shown under the heading that says it was derived locally, and the issue really was left out.",
+      "cites": "properties_not_provided[3]",
+      "suppression": "the reason is shown under the heading that says it was derived locally, and the issue really was left out"
+    }
+  ],
+  "dispositions": [
+    "valid",
+    "valid_hardening",
+    "out_of_model_trusted_input",
+    "out_of_model_adversary",
+    "out_of_model_unsupported_component",
+    "out_of_model_non_default_build",
+    "by_design_disclaimed",
+    "known_non_finding",
+    "model_gap"
+  ],
+  "open_questions": [
+    {
+      "claim": "Q1: Are the scope and the roles right, including the state author, who influences a plan only by editing issues?",
+      "field": "description",
+      "proposed": "yes, and `test/`, `.github/` and `contrib/vroom` stay out of scope"
+    },
+    {
+      "claim": "Q2: Is the solver service trusted for the content of its answers?",
+      "field": "properties_not_provided",
+      "proposed": "yes. A plan is a proposal that a person reviews"
+    },
+    {
+      "claim": "Q3: Is it right that the plugin starts no processes, reads no files or environment variables, and connects only to the solver?",
+      "field": "environment",
+      "proposed": "yes, and a change to that is a trigger for §1.16"
+    },
+    {
+      "claim": "Q4: Which channel should receive security reports?",
+      "field": "§1.1",
+      "proposed": "the GTT Project policy that already applies to all repositories: GitHub private vulnerability reporting first, and the e-mail address in that policy as the fallback. Please confirm that someone reads that mailbox"
+    },
+    {
+      "claim": "Q5: Are the access rules in §1.11 complete and worded correctly?",
+      "field": "properties_provided",
+      "proposed": "yes for this draft. Please check the wording before the model is accepted"
+    },
+    {
+      "claim": "Q6: Which data may be sent to the solver?",
+      "field": "properties_provided",
+      "proposed": "ids, coordinates, times and numbers, but no names, subjects or descriptions. Choose between a guarantee in §1.11 and a plain description in §1.8"
+    },
+    {
+      "claim": "Q7: Are locations of workers and stored plans personal data that the operator must protect?",
+      "field": "downstream_responsibilities",
+      "proposed": "yes. The plugin keeps them as long as the run exists and escapes text on its own pages, and the rest is the operator's job"
+    },
+    {
+      "claim": "Q8: Is it acceptable that only the number of days is limited, not the number of issues, runs or views?",
+      "field": "entry_points",
+      "proposed": "yes, as a stated limit. The solver service has its own limits"
+    },
+    {
+      "claim": "Q9: Which of these should become guarantees: solving, applying and discarding one run are kept apart, and resource numbers are checked for valid ranges?",
+      "field": "properties_provided",
+      "proposed": "both, as correctness-only properties, once the open pull requests about them are merged"
+    },
+    {
+      "claim": "Q10: Is a deployment for production use supported before the first release?",
+      "field": "description",
+      "proposed": "not yet. The README says early development, and the model says the same until a release changes it"
+    },
+    {
+      "claim": "Q11: Are administrators, backend plugins, the job queue and the network to the solver out of scope as attackers?",
+      "field": "out_of_scope",
+      "proposed": "yes. The operator provides a private network and a private queue"
+    },
+    {
+      "claim": "Q12: How is this model kept up to date?",
+      "field": "§1.1",
+      "proposed": "`strict` policy, bound again to each release and first of all after the currently open pull requests are merged"
+    }
+  ]
+}
