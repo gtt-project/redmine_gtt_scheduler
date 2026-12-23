@@ -29,8 +29,24 @@ class SchedulerRun < ApplicationRecord
     define_method(:"#{value}?") { status == value }
   end
 
+  # Solving is included because a run whose worker died stays in that status;
+  # a solver that does answer later finds the run discarded and stops.
   def discardable?
-    proposed? || failed? || draft?
+    proposed? || failed? || draft? || solving?
+  end
+
+  # Returns false when the run is no longer discardable. The lock makes the
+  # check hold against a concurrent apply.
+  def discard
+    with_lock { discardable? && update!(status: DISCARDED) }
+  end
+
+  # Marks the run as being solved. False when there is nothing to solve: a job
+  # can run late or twice, and must not touch a run that was discarded or
+  # already has a result. A run left in solving by a killed worker is taken
+  # over.
+  def start_solving
+    with_lock { (draft? || solving?) && update!(status: SOLVING) }
   end
 
   # The days this run plans. A run without an end date plans one day,

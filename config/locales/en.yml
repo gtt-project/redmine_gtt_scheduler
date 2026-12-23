@@ -97,3 +97,6 @@ en:
   text_scheduler_resource_end_hint: Leave the end location empty to return to the start location.
   text_scheduler_vroom_url_hint: Base URL of the vroom-express service, for example http://vroom:3000
   text_scheduler_default_service_hint: Used when an issue has no estimated hours.
+  text_scheduler_issues_changed: "These issues were closed, moved, or changed in their dates, estimate or assignee after the run was started: %{ids}. Start a new run to plan with the current data."
+  text_scheduler_dates_not_kept: "The planned dates of these issues do not fit the issues they are linked to, such as a preceding issue or subtasks: %{ids}. Nothing was applied."
+  text_scheduler_apply_again: "Another change was being saved at the same time. Nothing was applied, please try again."

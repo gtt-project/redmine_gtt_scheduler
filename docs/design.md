@@ -198,7 +198,16 @@ are explicitly out of scope for v1 and tracked as later phases.
    `starts_at` / `ends_at` through redmine_issue_datetime and sets
    `assigned_to` when the resource is linked to a user. All changes are
    journalized with a note referencing the run. The run becomes `applied`.
-5. Runs can also be `discarded` without touching any issue.
+   Applying is refused, naming the issues, when one of them was closed,
+   moved to another project, rescheduled, reassigned or given another
+   estimate after the run was started. Changes that leave no journal, such
+   as a new location, are not detected.
+   Issues are saved in the order of their planned start, because core moves
+   an issue when the one it follows is saved. If the planned dates still do
+   not survive, for example because the plan contradicts a "precedes"
+   relation, nothing is applied.
+5. Runs can also be `discarded` without touching any issue. This includes
+   a run that is still `solving`; a result that arrives later is dropped.
 
 Nothing modifies issues before the apply step. A run is reproducible from
 its stored request payload.

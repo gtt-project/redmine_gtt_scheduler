@@ -105,6 +105,8 @@ class SolverTest < ActiveSupport::TestCase
     adapter = Adapter.new(transport: transport)
 
     Solver.call(run, adapter: adapter)
+    # As after a worker that was killed before it could finish.
+    run.update!(status: SchedulerRun::SOLVING)
     Solver.call(run, adapter: adapter)
 
     assert_equal 1, run.reload.scheduler_assignments.count

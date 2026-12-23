@@ -84,8 +84,7 @@ class SchedulerRunsController < ApplicationController
   end
 
   def discard
-    if @run.discardable?
-      @run.update!(status: SchedulerRun::DISCARDED)
+    if @run.discard
       flash[:notice] = l(:notice_scheduler_run_discarded)
     else
       flash[:error] = l(:text_scheduler_not_discardable)
