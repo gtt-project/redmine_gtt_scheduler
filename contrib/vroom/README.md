@@ -27,15 +27,15 @@ mkdir -p data && curl -L -o data/kansai-latest.osm.pbf https://download.geofabri
 ```
 
 ```bash
-docker run -t -v "${PWD}/data:/data" ghcr.io/project-osrm/osrm-backend:${OSRM_TAG:-v26.4.0} osrm-extract -p /opt/car.lua /data/kansai-latest.osm.pbf
+docker run -t -v "${PWD}/data:/data" ghcr.io/project-osrm/osrm-backend:${OSRM_TAG:-v26.11.0-debian} osrm-extract -p /opt/car.lua /data/kansai-latest.osm.pbf
 ```
 
 ```bash
-docker run -t -v "${PWD}/data:/data" ghcr.io/project-osrm/osrm-backend:${OSRM_TAG:-v26.4.0} osrm-partition /data/kansai-latest.osrm
+docker run -t -v "${PWD}/data:/data" ghcr.io/project-osrm/osrm-backend:${OSRM_TAG:-v26.11.0-debian} osrm-partition /data/kansai-latest.osrm
 ```
 
 ```bash
-docker run -t -v "${PWD}/data:/data" ghcr.io/project-osrm/osrm-backend:${OSRM_TAG:-v26.4.0} osrm-customize /data/kansai-latest.osrm
+docker run -t -v "${PWD}/data:/data" ghcr.io/project-osrm/osrm-backend:${OSRM_TAG:-v26.11.0-debian} osrm-customize /data/kansai-latest.osrm
 ```
 
 For the Kansai extract on a laptop that is roughly two minutes for
@@ -44,12 +44,13 @@ seconds for `osrm-customize`, producing about 2 GB in `data/`.
 
 ### On the image tag
 
-`v26.4.0` is the newest OSRM release published as a **multi-arch** image,
-so the commands above work on both amd64 and arm64. Newer releases publish
-architecture-suffixed tags only (`v26.7.3-arm64-debian`,
-`v26.7.3-amd64-alpine`, ...). To use one, set `OSRM_TAG` to the tag
-matching your host; a plain `v26.7.3` does not exist and fails with
-`manifest unknown`.
+Recent OSRM releases are published with a distribution suffix, and
+`v26.11.0-debian` works on both amd64 and arm64. A plain `v26.11.0` does
+not exist and fails with `manifest unknown`. Set `OSRM_TAG` to use another
+release, with the same tag for the build commands and for the server.
+
+After changing the OSRM version, run the three build commands again: graph
+files from another release may not load.
 
 ## 2. Start the stack
 
