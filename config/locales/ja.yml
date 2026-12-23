@@ -97,7 +97,7 @@ ja:
   text_scheduler_excluded_unsupported_geometry: 未対応のジオメトリ
   text_scheduler_excluded_outside_planning_day: 計画日の範囲外
   text_scheduler_excluded_dates_from_subtasks: 日付が子チケットから計算されます
-  text_scheduler_excluded_longer_than_window: 所要時間が時間枠よりも長いです
+  text_scheduler_excluded_longer_than_window: 計画期間内で使える時間枠よりも所要時間が長いです
   text_scheduler_resource_end_hint: 終了地点を空にすると開始地点に戻ります。
   text_scheduler_vroom_url_hint: vroom-expressサービスのベースURL（例 http://vroom:3000）
   text_scheduler_default_service_hint: チケットに予定工数がない場合に使用します。

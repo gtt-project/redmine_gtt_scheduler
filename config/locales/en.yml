@@ -97,7 +97,7 @@ en:
   text_scheduler_excluded_unsupported_geometry: unsupported geometry
   text_scheduler_excluded_outside_planning_day: outside the planning day
   text_scheduler_excluded_dates_from_subtasks: its dates are calculated from its subtasks
-  text_scheduler_excluded_longer_than_window: its estimated time is longer than its time window
+  text_scheduler_excluded_longer_than_window: it needs more time than its time window leaves within the planning range
   text_scheduler_resource_end_hint: Leave the end location empty to return to the start location.
   text_scheduler_vroom_url_hint: Base URL of the vroom-express service, for example http://vroom:3000
   text_scheduler_default_service_hint: Used when an issue has no estimated hours.
