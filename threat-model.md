@@ -356,11 +356,13 @@ turns it off.
 - **`hidden-issues-stay-hidden`** (`run-pages`, `solver-exchange`): A run plans
   only issues that the user who started it may see. On the run page, a stop at
   an issue the viewer may not see is a bare number with its times, without
-  subject or location, and the route line of that day is left out. Error
-  messages of failed runs carry no text from the solver. *Violation symptom*:
-  `info-leak`. *Tier*: security-critical. *Voided by*: another registered
-  backend that puts issue data into its error messages. *(documented,
-  docs/design.md, section 7 Permissions,
+  subject or location, and the route line of that day is left out. The error
+  text of the solver goes to the log only, not into the message of a failed
+  run. That message can still name up to ten unknown ids from an answer, and
+  the reason of a failed connection. *Violation symptom*: `info-leak`. *Tier*:
+  security-critical. *Voided by*: another registered backend that puts issue
+  data into its error messages, or a solver that puts text in place of ids.
+  *(documented, docs/design.md, section 7 Permissions,
   `lib/redmine_gtt_scheduler/scheduler/route_geo_json.rb`, `call` comment, and
   `adapter.rb`, `SolverError` comment)*
 - **`linked-users-are-members`** (`resources`): A resource can be linked only
@@ -507,7 +509,8 @@ locations by the organisation that enters them *(maintainer, 2026-12)*.
   through locations, dates and effort. (`review-a-proposal`) *(documented,
   docs/design.md, section 5 Workflow)*
 - Treat the scheduler tables and their backups as location data about workers
-  and sites. Prefer a depot over a home address as the start point.
+  and sites. Prefer a depot over a home address as the start point. Stored
+  requests have no expiry, and discarding a run keeps them.
   (`protect-stored-locations`) *(maintainer, 2026-12)*
 - Keep a job worker running when you use a queue backend, and keep the queue
   private to Redmine. (`run-a-job-worker`) *(documented, README.md,

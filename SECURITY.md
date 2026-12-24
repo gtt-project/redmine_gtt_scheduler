@@ -11,7 +11,7 @@ maintainers can see the report.
 
 If you cannot use GitHub, the
 [GTT Project security policy](https://github.com/gtt-project/.github/blob/main/SECURITY.md)
-names an e-mail address.
+names an e-mail address: <hello@gtt-project.org>.
 
 Please include:
 

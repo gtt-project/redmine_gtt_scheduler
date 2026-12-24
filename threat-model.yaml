@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_scheduler
-prose_version: threat-model.md@sha256:e44bbc760e14b1531dacbadf53a2fc470b2345e8053760d8d60bb795f3229b44
+prose_version: threat-model.md@sha256:d1da43087c3a0bb9d13b3f8466bd029375b50736403f30b0bdc712679a27bed9
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -827,6 +827,8 @@ build_flags:
     effect: voids
   - property_id: answers-are-checked
     effect: voids
+  - property_id: only-planning-data-sent
+    effect: voids
   provenance:
     kind: documented
     source: docs/design.md, section 2, Solver adapter
@@ -895,7 +897,7 @@ properties_claimed:
   - run-pages
   - solver-exchange
   tier: security-critical
-  conditions: 'A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. Error messages of failed runs carry no text from the solver. Voided by: another registered backend that puts issue data into its error messages.'
+  conditions: 'A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. The error text of the solver goes to the log only, not into the message of a failed run. That message can still name up to ten unknown ids from an answer, and the reason of a failed connection. Voided by: another registered backend that puts issue data into its error messages, or a solver that puts text in place of ids.'
   violation_symptoms:
   - info-leak
   provenance:
@@ -1165,7 +1167,6 @@ downstream_responsibilities:
   enforces:
   - private-solver-network
   - solver-authentication
-  - transport-to-the-solver
   provenance:
     kind: documented
     source: docs/design.md, section 8 Infrastructure
@@ -1206,9 +1207,8 @@ downstream_responsibilities:
     source: docs/design.md, section 5 Workflow
 - id: protect-stored-locations
   component: planning-workflow
-  statement: Treat the scheduler tables and their backups as location data about workers and sites. Prefer a depot over a home address as the start point.
-  enforces:
-  - payload-expiry
+  statement: Treat the scheduler tables and their backups as location data about workers and sites. Prefer a depot over a home address as the start point. Stored requests have no expiry, and discarding a run keeps them.
+  enforces: []
   provenance:
     kind: maintainer
     date: 2026-12
