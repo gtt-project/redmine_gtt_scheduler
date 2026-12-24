@@ -90,7 +90,7 @@ class MultiDayTest < ActiveSupport::TestCase
   test 'issue windows are clamped to the whole range' do
     build_resource(@project)
     @issue.update!(start_date: DAY_TWO, due_date: DAY_TWO,
-                   start_time: '09:00', due_time: '12:00')
+                   start_time: '09:00', due_time: '12:00', estimated_hours: 1)
 
     problem = Builder.new(multi_day_run).build
 

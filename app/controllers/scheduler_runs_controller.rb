@@ -34,9 +34,14 @@ class SchedulerRunsController < ApplicationController
     # relying on nil coercing to 0 and quietly sorting first.
     @assignments_by_resource = @assignments.group_by(&:scheduler_resource)
                                            .sort_by { |resource, _| [resource ? 0 : 1, resource&.id || 0] }
-    if @assignments.any?
+    # view_scheduler does not include seeing every issue of the project. Stops
+    # at hidden issues stay in the schedule as a bare number, without subject
+    # or location.
+    @visible_issue_ids = Issue.visible.where(id: @assignments.map(&:issue_id)).ids.to_set
+    if @visible_issue_ids.any?
       @route_geojson = RedmineGttScheduler::Scheduler::RouteGeoJson.call(
-        @assignments, geometries: @run.route_geometries_by_resource
+        @assignments, geometries: @run.route_geometries_by_resource,
+                      visible_issue_ids: @visible_issue_ids
       )
       # Whether any route is a real road path decides which hint the map shows,
       # so an older run is not described as following roads it never had.
@@ -84,8 +89,7 @@ class SchedulerRunsController < ApplicationController
   end
 
   def discard
-    if @run.discardable?
-      @run.update!(status: SchedulerRun::DISCARDED)
+    if @run.discard
       flash[:notice] = l(:notice_scheduler_run_discarded)
     else
       flash[:error] = l(:text_scheduler_not_discardable)

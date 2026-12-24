@@ -11,6 +11,7 @@ module RedmineGttScheduler
       OVER_CAPACITY = :over_capacity
       OUTSIDE_WORKING_HOURS = :outside_working_hours
       LONGER_THAN_SHIFT = :service_longer_than_shift
+      WINDOW_TOO_SHORT = :window_too_short
       NO_ROOM = :no_room_in_plan
       UNKNOWN = :unknown
 
@@ -64,6 +65,11 @@ module RedmineGttScheduler
 
         longest = overlapping.map { |from, to| to - from }.max
         return LONGER_THAN_SHIFT if job.service.to_i > longest
+
+        # The work has to fit into the part of a shift that lies inside the
+        # issue's own window.
+        usable = overlapping.map { |from, to| [to, close_at].min - [from, open_at].max }.max
+        return WINDOW_TOO_SHORT if job.service.to_i > usable
 
         NO_ROOM
       end

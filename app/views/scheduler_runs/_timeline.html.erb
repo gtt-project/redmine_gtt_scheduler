@@ -11,9 +11,10 @@
     <div class="scheduler-timeline-track">
       <% timeline[:bars].each do |bar| %>
         <% a = bar[:assignment] %>
+        <% subject = a.issue.subject if @visible_issue_ids.include?(a.issue_id) %>
         <span class="scheduler-timeline-bar"
               style="left: <%= bar[:left] %>%; width: <%= bar[:width] %>%; background: <%= color %>;"
-              title="<%= "##{a.issue_id} #{a.issue&.subject} (#{scheduler_time(a.starts_at)}-#{scheduler_time(a.ends_at)})" %>">
+              title="<%= "##{a.issue_id} #{subject} (#{scheduler_time(a.starts_at)}-#{scheduler_time(a.ends_at)})" %>">
           <span class="scheduler-timeline-bar-label"><%= a.sequence %></span>
         </span>
       <% end %>

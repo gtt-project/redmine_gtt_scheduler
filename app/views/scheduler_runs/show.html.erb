@@ -76,7 +76,11 @@
           <tr>
             <td><%= assignment.sequence %></td>
             <td>
-              <%= link_to_issue(assignment.issue) if assignment.issue %>
+              <% if @visible_issue_ids.include?(assignment.issue_id) %>
+                <%= link_to_issue(assignment.issue) %>
+              <% else %>
+                #<%= assignment.issue_id %>
+              <% end %>
               <% if assignment.kind %>
                 <span class="scheduler-kind scheduler-kind-<%= assignment.kind %>">
                   <%= l(:"label_scheduler_#{assignment.kind}") %>

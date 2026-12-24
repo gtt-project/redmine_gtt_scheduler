@@ -36,7 +36,9 @@ module RedmineGttScheduler
 
       def plannable_issues
         @plannable_issues ||= begin
-          scope = @run.project.issues.open
+          # Only what the person who started the run may see. A run containing
+          # other issues could not be applied by them.
+          scope = @run.project.issues.open.visible(@run.user)
                       .where.not(geom: nil)
                       .includes(:issue_datetime, :priority)
           # Custom values are only read by the skills and capacity
@@ -75,6 +77,13 @@ module RedmineGttScheduler
       end
 
       def build_job(issue, excluded)
+        # Core recalculates these dates from the subtasks, so a planned date
+        # would not last.
+        if issue.dates_derived?
+          excluded[issue.id] = 'dates_from_subtasks'
+          return nil
+        end
+
         location = point_of(issue.geom)
         if location.nil?
           excluded[issue.id] = 'unsupported_geometry'
@@ -87,15 +96,30 @@ module RedmineGttScheduler
           return nil
         end
 
+        service = service_seconds(issue)
+        if longer_than_window?(service, window)
+          excluded[issue.id] = 'longer_than_window'
+          return nil
+        end
+
         Problem::Job.new(
           id: issue.id,
           location: location,
-          service: service_seconds(issue),
+          service: service,
           time_window: window,
           priority: priority_of(issue),
           skills: skill_ids_of(issue_skill_names(issue)),
           delivery: (@capacity_active ? [load_of(issue)] : nil)
         )
+      end
+
+      # The solver would plan such work past the end of its window. Rounding to
+      # the time step can make a window a little too short, which is accepted.
+      # Without a limit of its own, the working hours decide, not the window.
+      def longer_than_window?(service, window)
+        return false if window == [epoch(@range_start), epoch(@range_end)]
+
+        service > window.last - window.first + RedmineIssueDatetime.time_step_seconds
       end
 
       # Pairs jobs joined by the configured issue relation into shipments:
@@ -223,18 +247,17 @@ module RedmineGttScheduler
       end
 
       def build_vehicle(id, resource, day)
-        start_of_day = day_start(day)
         Problem::Vehicle.new(
           id: id,
           start: resource.start_location,
           end: resource.end_location,
           time_window: [
-            epoch(work_time(start_of_day, resource.work_starts)),
-            epoch(work_time(start_of_day, resource.work_ends))
+            epoch(local_time(day, SchedulerResource.minutes_of_day(resource.work_starts) || 0)),
+            epoch(local_time(day, SchedulerResource.minutes_of_day(resource.work_ends) || 0))
           ],
           skills: skill_ids_of(resource.skills),
           capacity: (@capacity_active ? [capacity_of(resource)] : nil),
-          breaks: breaks_of(resource, start_of_day)
+          breaks: breaks_of(resource, day)
         )
       end
 
@@ -245,7 +268,7 @@ module RedmineGttScheduler
       # capacity handling above: a malformed break (unparsable times, an
       # inverted window, a non-positive duration) is omitted rather than
       # sent to the solver.
-      def breaks_of(resource, start_of_day)
+      def breaks_of(resource, day)
         return nil unless resource.break?
 
         starts = SchedulerResource.minutes_of_day(resource.break_starts)
@@ -256,8 +279,8 @@ module RedmineGttScheduler
         [{
           id: 1,
           time_window: [
-            epoch(start_of_day + starts.minutes),
-            epoch(start_of_day + ends.minutes)
+            epoch(local_time(day, starts)),
+            epoch(local_time(day, ends))
           ],
           service: minutes * 60
         }]
@@ -308,8 +331,10 @@ module RedmineGttScheduler
         @zone.local(date.year, date.month, date.day)
       end
 
-      def work_time(start_of_day, time_of_day)
-        start_of_day + (SchedulerResource.minutes_of_day(time_of_day) || 0).minutes
+      # Built from the wall clock rather than by adding to midnight: on the day
+      # of a clock change, 08:00 is not eight hours after midnight.
+      def local_time(date, minutes)
+        @zone.local(date.year, date.month, date.day, *minutes.divmod(60))
       end
 
       def epoch(time)

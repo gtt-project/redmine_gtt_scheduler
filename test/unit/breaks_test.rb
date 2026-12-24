@@ -78,6 +78,7 @@ class BreaksTest < ActiveSupport::TestCase
   # the job after the break must not include what accrued before it.
   test 'a break step in the response does not distort travel times' do
     resource = break_resource
+    Issue.find(2).update_columns(geom: Issue.find(1).geom.to_s)
     run = build_run(@project, @user, DAY_ONE)
     response = {
       'code' => 0,

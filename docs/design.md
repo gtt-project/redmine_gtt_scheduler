@@ -75,7 +75,8 @@ Backends:
 
 - `VroomExpressAdapter` (default, registered as `vroom_express`):
   builds the VROOM JSON request, POSTs to vroom-express, parses the
-  solution.
+  solution. An answer that is not a VROOM response, or that names issues
+  or vehicles that were not sent, fails the run.
 - Future candidates behind the same interface: pgvroom (if it matures to
   a released, packaged extension), a revived pg_scheduleserv. Neither
   has an active release to build against today, so they remain
@@ -157,7 +158,7 @@ the stored solver response when the map needs it.
 | VROOM concept | Source in Redmine |
 | --- | --- |
 | `job.location` | Issue geometry from redmine_gtt, reduced to one point: a Point directly, otherwise the centroid, otherwise a middle vertex (centroid is not available for every type on the geographic factory, notably LineString) |
-| `job.time_windows` | `issue_datetimes.starts_at/ends_at`, falling back to the plain dates, clamped to the planning day |
+| `job.time_windows` | `issue_datetimes.starts_at/ends_at`, falling back to the plain dates, clamped to the planning day. VROOM reads a window as the slots in which service may start, so the adapter takes the service time off its end; the same applies to breaks |
 | `job.service` | `issues.estimated_hours` (converted to seconds; configurable default when empty) |
 | `job.priority` | Issue priority position, scaled to VROOM's 0..100 (no name matching) |
 | `job.skills` | A list-format issue custom field picked in the plugin settings (stored by id, never matched by name); resources carry skill names from the same vocabulary. VROOM skill ids are assigned per request from the sorted union of names in play, so nothing persists ids and renaming values cannot corrupt data |
@@ -171,8 +172,10 @@ Issue selection for a run: all open issues of the project that have
 geometry, planned with the run's selected resources (all active ones
 when no selection was made). Filtering by a saved issue query is a
 possible later refinement. Issues without usable geometry or whose
-window misses the planning day are listed as excluded with a reason,
-never silently dropped.
+window misses the planning day or is shorter than the work (beyond the
+rounding of the time fields), and parent issues whose dates Redmine
+derives from their subtasks, are listed as excluded with a reason, never
+silently dropped.
 
 v1 models **jobs only**. Shipments (pickup and delivery pairs) and breaks
 are explicitly out of scope for v1 and tracked as later phases.
@@ -192,13 +195,23 @@ are explicitly out of scope for v1 and tracked as later phases.
    HTML/CSS rendered by the plugin itself). Unassigned jobs are listed
    with a locally derived reason: VROOM does not report why a job was
    left out, so the plugin re-examines the problem (window outside every
-   shift, service longer than any shift, or simply no room) and the UI
+   shift, service longer than any shift or than the part of a shift inside
+   its window, or simply no room) and the UI
    labels the explanations as derived.
 4. **Apply**: on confirmation, for each assignment the plugin writes
    `starts_at` / `ends_at` through redmine_issue_datetime and sets
    `assigned_to` when the resource is linked to a user. All changes are
    journalized with a note referencing the run. The run becomes `applied`.
-5. Runs can also be `discarded` without touching any issue.
+   Applying is refused, naming the issues, when one of them was closed,
+   moved to another project, rescheduled, reassigned or given another
+   estimate after the run was started. Changes that leave no journal, such
+   as a new location, are not detected.
+   Issues are saved in the order of their planned start, because core moves
+   an issue when the one it follows is saved. If the planned dates still do
+   not survive, for example because the plan contradicts a "precedes"
+   relation, nothing is applied.
+5. Runs can also be `discarded` without touching any issue. This includes
+   a run that is still `solving`; a result that arrives later is dropped.
 
 Nothing modifies issues before the apply step. A run is reproducible from
 its stored request payload.
@@ -221,7 +234,13 @@ its stored request payload.
 - `view_scheduler`: see runs and results.
 - `manage_scheduler`: create/solve/apply/discard runs, manage resources.
 - Applying additionally requires edit permission on each affected issue;
-  issues the user cannot edit block the apply with a clear message.
+  issues the user cannot edit block the apply with a clear message. This
+  includes issues the user cannot see, and fields that the workflow makes
+  read-only.
+- A run plans only issues visible to the user who started it. On the run
+  page, stops at issues the viewer cannot see appear as a bare number,
+  without subject or location.
+- A resource can be linked only to a member of the project.
 
 ## 8. Infrastructure: solver service
 
