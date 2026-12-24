@@ -36,7 +36,9 @@ module RedmineGttScheduler
       def call
         # Locked, so that two people applying the same run, or one applying
         # while the other discards it, cannot both succeed.
-        @run.with_lock { apply_run }
+        # A transaction of its own, so that a failure is undone completely
+        # even inside a transaction of the caller.
+        @run.with_lock(requires_new: true) { apply_run }
       rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved,
              ActiveRecord::StaleObjectError => e
         Result.new(success: false, message: save_error(e))

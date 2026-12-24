@@ -170,6 +170,15 @@ class RunLifecycleTest < ActiveSupport::TestCase
     assert_nil @issue.reload.start_date
   end
 
+  test 'a failed apply is undone inside a transaction of the caller' do
+    following = plan_with_following(first_day: @day + 1, second_day: @day)
+    before = [@issue, following].map { |issue| issue.reload.start_date }
+    Applier.any_instance.stubs(:dates_kept?).returns(false)
+    SchedulerRun.transaction { assert_not Applier.call(@run, @user).success? }
+
+    assert_equal before, [@issue, following].map { |issue| issue.reload.start_date }
+  end
+
   test 'a tracker without a due date does not block applying' do
     tracker = @issue.tracker
     tracker.core_fields = tracker.core_fields - ['due_date']
