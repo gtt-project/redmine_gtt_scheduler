@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_scheduler
-prose_version: threat-model.md@sha256:6aade146497b549a1519bd24e2111bebee47930612c08998a1489921f25a2440
+prose_version: threat-model.md@sha256:82fedcefd4a0733e53aa4f351be18b8a841ef03dc0b44db5b86097b6944dd3a1
 model_status: draft
 triage_policy: strict
 confidence:
@@ -405,7 +405,7 @@ contract_dimensions:
 - component: planning-workflow
   dimension: reference-lifecycle
   status: claimed
-  conditions: every run ends in a final status, also after a crash
+  conditions: every run ends in a final status, also after an error inside the job
   property_id: run-always-ends
   provenance:
     kind: documented
@@ -549,7 +549,7 @@ contract_dimensions:
 - component: solver-exchange
   dimension: concurrency-reentrancy
   status: not-applicable
-  conditions: one request per run
+  conditions: one request per solve; a repeated job may send another
   provenance:
     kind: documented
     source: docs/design.md, section 5 Workflow
@@ -674,7 +674,7 @@ adversaries:
   scope: in
   capabilities:
   - start-apply-and-discard-runs
-  - enter-any-resource-data
+  - enter-resource-data-within-the-checked-ranges
   excluded_capabilities:
   - cannot-see-or-edit-issues-that-redmine-does-not-let-them-see-or-edit
   - cannot-change-plugin-settings
@@ -894,18 +894,18 @@ properties_claimed:
   - run-pages
   - solver-exchange
   tier: security-critical
-  conditions: 'A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. Voided by: nothing in the plugin''s settings.'
+  conditions: 'A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. Error messages of failed runs carry no text from the solver. Voided by: another registered backend that puts issue data into its error messages.'
   violation_symptoms:
   - info-leak
   provenance:
     kind: documented
-    source: docs/design.md, section 7 Permissions
+    source: docs/design.md, section 7 Permissions, lib/redmine_gtt_scheduler/scheduler/route_geo_json.rb, call comment, and adapter.rb, SolverError comment
 - id: linked-users-are-members
   kind: confidentiality
   components:
   - resources
   tier: security-critical
-  conditions: 'A resource can be linked only to a member of the project, so the form cannot be used to read the name of another user. The check runs when the link changes; links made before the check existed stay. Voided by: nothing in the plugin''s settings.'
+  conditions: 'A resource can be linked only to a member of the project, so the form cannot be used to read the name of another user. The check runs when the link changes; links made before the check existed, or to people who left the project later, stay. Voided by: nothing in the plugin''s settings.'
   violation_symptoms:
   - info-leak
   provenance:
@@ -927,7 +927,7 @@ properties_claimed:
   components:
   - planning-workflow
   tier: correctness-only
-  conditions: 'Applying is refused when a planned issue was closed, moved to another project, rescheduled, reassigned or given another estimate after the run was started. Voided by: changes that leave no entry in the issue history.'
+  conditions: 'Applying is refused when a planned issue was closed, moved to another project, rescheduled, reassigned or given another estimate after the run was started. Voided by: writes that bypass the issue history.'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -963,7 +963,7 @@ properties_claimed:
   components:
   - solver-exchange
   tier: security-critical
-  conditions: 'The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:107). Voided by: choosing another registered backend, which then decides for itself.'
+  conditions: 'The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:107). Voided by: choosing another registered backend, which then decides for itself. An HTTP proxy set in the environment of Redmine is used as usual.'
   violation_symptoms:
   - x-ssrf
   provenance:
@@ -974,19 +974,19 @@ properties_claimed:
   components:
   - planning-workflow
   tier: correctness-only
-  conditions: 'The apply step changes all planned issues in one transaction, or none. If Redmine moves a planned date while saving, nothing is applied. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin''s settings.'
+  conditions: 'The apply step changes all planned issues in one transaction, or none. If Redmine moves a planned date while saving, nothing is applied. Every change to a planned issue is in its history. If the tracker of an issue is not enabled for times, a warning names it. A date field that a tracker does not use stays empty without a warning. Voided by: nothing in the plugin''s settings.'
   violation_symptoms:
   - wrong-output
   provenance:
     kind: documented
-    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment
+    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment, and docs/design.md, section 5 Workflow
 - id: run-always-ends
   kind: availability
   components:
   - planning-workflow
   - solver-exchange
   tier: correctness-only
-  conditions: 'A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed. A run left in solving can be discarded.'
+  conditions: 'A solve that starts ends as proposed or failed with a message, or as discarded when a user discards it, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed. A run left in solving can be discarded.'
   violation_symptoms:
   - hang
   provenance:
@@ -997,7 +997,7 @@ properties_claimed:
   components:
   - solver-exchange
   tier: correctness-only
-  conditions: 'The built-in adapter accepts only a VROOM response with well-formed routes that names no issue or vehicle outside the request. Anything else fails the run. Voided by: choosing another registered backend, which then checks its own answers.'
+  conditions: 'The built-in adapter accepts only a JSON object with VROOM''s success code whose routes, if any, are well formed and name only issues and vehicles from the request. Anything else fails the run. Issues missing from the answer are not noticed. Voided by: choosing another registered backend, which then checks its own answers.'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1008,7 +1008,7 @@ properties_claimed:
   components:
   - solver-exchange
   tier: correctness-only
-  conditions: 'The request asks for plans in which the work also ends inside the issue''s time window, apart from the rounding of the time fields. Longer work is left out with a reason. Voided by: nothing in the plugin''s settings.'
+  conditions: 'The request asks for plans in which the work also ends inside the issue''s time window, apart from the rounding of the time fields. Longer work is left out with a reason. Voided by: choosing another registered backend, which builds its own request.'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1042,7 +1042,7 @@ properties_claimed:
   - run-pages
   - solver-exchange
   tier: correctness-only
-  conditions: 'The run page can show every stored run. An answer that cannot be parsed, or a road line that cannot be decoded, does not break it. The map falls back to straight lines and says so. Voided by: nothing in the plugin''s settings.'
+  conditions: 'An answer that cannot be parsed, or a road line that cannot be decoded, does not break the run page. The map falls back to straight lines and says so. Voided by: a stored JSON object whose lists have another type, from an older version or another backend.'
   violation_symptoms:
   - crash
   provenance:
@@ -1053,7 +1053,7 @@ properties_claimed:
   components:
   - resources
   tier: correctness-only
-  conditions: 'A resource that a plan uses cannot be deleted. It can be made inactive. Voided by: nothing in the plugin''s settings.'
+  conditions: 'A resource that a plan uses cannot be deleted. It can be made inactive. Deleting the whole project deletes both. Voided by: nothing in the plugin''s settings.'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1131,7 +1131,7 @@ properties_disclaimed:
 - id: changes-without-history
   components:
   - planning-workflow
-  conditions: Detection of changes that leave no entry in the issue history, such as a new location, before applying a run. stated
+  conditions: Detection of any other change before applying a run, such as a new location, priority, skill, load or relation. stated
   tier: correctness-only
   false_friend: true
   provenance:

@@ -264,7 +264,7 @@ Contract-dimension matrix, one row per dimension and in-scope component:
 | planning-workflow | recursive/cyclic topology | N/A | a run is a flat list of stops | §1.7 | *(documented, docs/design.md, section 3 Data model)* |
 | planning-workflow | callback execution | N/A | no caller-supplied code; adapters are covered by `solver-exchange` | §1.7 | *(documented, docs/design.md, section 2, Solver adapter)* |
 | planning-workflow | serialization/reconstruction | N/A | the job carries only a run id | §1.7 | *(assumption, Q11)* |
-| planning-workflow | reference lifecycle | claimed | every run ends in a final status, also after a crash | §1.11 `run-always-ends` | *(documented, docs/design.md, section 5 Workflow)* |
+| planning-workflow | reference lifecycle | claimed | every run ends in a final status, also after an error inside the job | §1.11 `run-always-ends` | *(documented, docs/design.md, section 5 Workflow)* |
 | planning-workflow | concurrency/reentrancy | claimed | solving, applying and discarding one run lock the run and check its status | §1.11 `runs-change-state-once` | *(documented, `lib/redmine_gtt_scheduler/scheduler/solution_applier.rb`, `call` comment)* |
 | planning-workflow | resource complexity | disclaimed | no limit on the number of runs | §1.12 `size-limits` | *(assumption, Q8)* |
 | planning-workflow | x-authorization | claimed | every route checks the module and one permission; apply also checks that the user may see and edit each issue and the planned fields | §1.11 `apply-needs-issue-edit-rights` | *(documented, docs/design.md, section 7 Permissions)* |
@@ -283,7 +283,7 @@ Contract-dimension matrix, one row per dimension and in-scope component:
 | solver-exchange | callback execution | disclaimed | a registered adapter runs with all rights of Redmine | §1.12 `backend-sandbox` | *(documented, docs/design.md, section 2, Solver adapter)* |
 | solver-exchange | serialization/reconstruction | disclaimed | the order, times and choice of issues are taken from the solver | §1.12 `plan-correctness` | *(assumption, Q2)* |
 | solver-exchange | reference lifecycle | N/A | ids in a request are made for that request only | §1.7 | *(documented, docs/design.md, section 4 Mapping)* |
-| solver-exchange | concurrency/reentrancy | N/A | one request per run | §1.7 | *(documented, docs/design.md, section 5 Workflow)* |
+| solver-exchange | concurrency/reentrancy | N/A | one request per solve; a repeated job may send another | §1.7 | *(documented, docs/design.md, section 5 Workflow)* |
 | solver-exchange | resource complexity | disclaimed | the number of issues, and with it the request, grows with the project | §1.12 `size-limits` | *(assumption, Q8)* |
 | solver-exchange | x-outbound-requests | claimed | the destination comes only from the plugin settings | §1.11 `solver-address-from-settings` | *(documented, docs/design.md, section 8 Infrastructure)* |
 | solver-exchange | x-data-minimization | unresolved | which issue data may leave Redmine towards the solver | §1.18 Q6 | *(inferred, Q6)* |
@@ -296,7 +296,7 @@ clean it. Its own pages escape text through Rails *(assumption, Q7)*.
 | Output channel | Component | Taint | Downstream must not assume | Provenance |
 | --- | --- | --- | --- | --- |
 | Request to the solver | `solver-exchange` | issue ids, coordinates, time windows, service times, priorities, loads and numeric skill ids; start and end points and hours of resources; no names or subjects | that locations are anonymous: a start point can be somebody's home | *(documented, docs/design.md, section 4 Mapping)* |
-| Run pages | `run-pages` | planned issues, times, resource names, linked users and error messages of failed runs, which can name the solver address; an issue the viewer may not see appears only as a number | that a proposal is final or that arrival times are exact | *(documented, docs/design.md, section 5 Workflow)* |
+| Run pages | `run-pages` | planned issues, times, resource names, linked users and error messages of failed runs, which can name the solver address; an issue the viewer may not see appears only as a number, with its planned times or the reason it was left out | that a proposal is final or that arrival times are exact | *(documented, docs/design.md, section 5 Workflow)* |
 | Map data inside the run page | `run-pages` | GeoJSON with stops and routes, drawn by `redmine_gtt` | that a line is always a real road: straight lines are labelled as such | *(documented, docs/design.md, section 6 UI)* |
 | Changes to issues on apply | `planning-workflow` | dates, times, assignee and a note that names the run | that times were stored when a warning says they were not | *(documented, `lib/redmine_gtt_scheduler/scheduler/solution_applier.rb`, `times_warning` comment)* |
 | Stored request and answer | `planning-workflow` | the full JSON of each solve, kept with the run | that coordinates disappear when an issue is moved or deleted | *(documented, docs/design.md, section 3 Data model)* |
@@ -327,7 +327,7 @@ private network *(documented, docs/design.md, section 8 Infrastructure)*.
 | --- | --- | --- | --- | --- | --- |
 | Anonymous or signed-in user without scheduler permissions | **yes** | send any request to any route | holds neither `view_scheduler` nor `manage_scheduler` in the project | read plans; change issues or resources | *(documented, docs/design.md, section 7 Permissions)* |
 | Viewer | **yes** | open every run of the project | cannot start, apply or discard runs; cannot manage resources; cannot see issues that Redmine hides from them | change plans; read hidden issues; reach another project's plans | *(documented, docs/design.md, section 7 Permissions)* |
-| Dispatcher | **yes** | start, apply and discard runs; enter any resource data | cannot see or edit issues that Redmine does not let them see or edit; cannot change plugin settings | change issues or fields they may not edit; learn names of users outside the project; reach another project's data; overload the solver | *(documented, docs/design.md, section 7 Permissions)* |
+| Dispatcher | **yes** | start, apply and discard runs; enter resource data within the checked ranges | cannot see or edit issues that Redmine does not let them see or edit; cannot change plugin settings | change issues or fields they may not edit; learn names of users outside the project; reach another project's data; overload the solver | *(documented, docs/design.md, section 7 Permissions)* |
 | State author | **yes** | choose location, dates, effort, custom values and relations of issues they may edit | holds no scheduler permission through this role | distort a plan; make solving fail or take long | *(assumption, Q1)* |
 | Someone on the network between Redmine and the solver | no | read and change requests and answers | none (has already won) | n/a | *(assumption, Q11)* |
 | Administrator, operator or author of an installed backend plugin | no | control settings, code and database | none (has already won) | n/a | *(assumption, Q11)* |
@@ -355,15 +355,19 @@ turns it off.
 - **`hidden-issues-stay-hidden`** (`run-pages`, `solver-exchange`): A run plans
   only issues that the user who started it may see. On the run page, a stop at
   an issue the viewer may not see is a bare number with its times, without
-  subject or location, and the route line of that day is left out. *Violation
-  symptom*: `info-leak`. *Tier*: security-critical. *Voided by*: nothing in the
-  plugin's settings. *(documented, docs/design.md, section 7 Permissions)*
+  subject or location, and the route line of that day is left out. Error
+  messages of failed runs carry no text from the solver. *Violation symptom*:
+  `info-leak`. *Tier*: security-critical. *Voided by*: another registered
+  backend that puts issue data into its error messages. *(documented,
+  docs/design.md, section 7 Permissions,
+  `lib/redmine_gtt_scheduler/scheduler/route_geo_json.rb`, `call` comment, and
+  `adapter.rb`, `SolverError` comment)*
 - **`linked-users-are-members`** (`resources`): A resource can be linked only
   to a member of the project, so the form cannot be used to read the name of
   another user. The check runs when the link changes; links made before the
-  check existed stay. *Violation symptom*: `info-leak`. *Tier*:
-  security-critical. *Voided by*: nothing in the plugin's settings.
-  *(documented, docs/design.md, section 7 Permissions)*
+  check existed, or to people who left the project later, stay. *Violation
+  symptom*: `info-leak`. *Tier*: security-critical. *Voided by*: nothing in the
+  plugin's settings. *(documented, docs/design.md, section 7 Permissions)*
 - **`runs-change-state-once`** (`planning-workflow`): A run is applied at most
   once. Solving, applying and discarding lock the run, so a late or repeated
   job cannot change an applied or discarded run. *Violation symptom*:
@@ -374,9 +378,8 @@ turns it off.
 - **`outdated-plans-are-refused`** (`planning-workflow`): Applying is refused
   when a planned issue was closed, moved to another project, rescheduled,
   reassigned or given another estimate after the run was started. *Violation
-  symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*: changes that
-  leave no entry in the issue history. *(documented, docs/design.md, section 5
-  Workflow)*
+  symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*: writes that
+  bypass the issue history. *(documented, docs/design.md, section 5 Workflow)*
 - **`nothing-written-before-apply`** (`planning-workflow`, `solver-exchange`):
   Starting, solving or discarding a run changes no issue. *Violation symptom*:
   `wrong-output`. *Tier*: correctness-only. *Voided by*: nothing in the
@@ -393,33 +396,38 @@ turns it off.
   parameter and no issue data can change it
   (`lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:107`).
   *Violation symptom*: `x-ssrf`. *Tier*: security-critical. *Voided by*:
-  choosing another registered backend, which then decides for itself.
-  *(documented, docs/design.md, section 8 Infrastructure)*
+  choosing another registered backend, which then decides for itself. An HTTP
+  proxy set in the environment of Redmine is used as usual. *(documented,
+  docs/design.md, section 8 Infrastructure)*
 - **`apply-all-or-nothing`** (`planning-workflow`): The apply step changes all
   planned issues in one transaction, or none. If Redmine moves a planned date
   while saving, nothing is applied. Every change to a planned issue is in its
-  history. If times cannot be stored, a warning names the issues. *Violation
-  symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*: nothing in
-  the plugin's settings. *(documented,
-  `lib/redmine_gtt_scheduler/scheduler/solution_applier.rb`, class comment)*
+  history. If the tracker of an issue is not enabled for times, a warning names
+  it. A date field that a tracker does not use stays empty without a warning.
+  *Violation symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*:
+  nothing in the plugin's settings. *(documented,
+  `lib/redmine_gtt_scheduler/scheduler/solution_applier.rb`, class comment, and
+  docs/design.md, section 5 Workflow)*
 - **`run-always-ends`** (`planning-workflow`, `solver-exchange`): A solve that
-  starts ends as `proposed` or `failed` with a message, also when the solver is
-  down or answers with an error. *Violation symptom*: `hang`. *Tier*:
-  correctness-only. *Voided by*: a job queue without a running worker, or a
-  worker process that is killed. A run left in `solving` can be discarded.
-  *(documented, docs/design.md, section 5 Workflow)*
+  starts ends as `proposed` or `failed` with a message, or as `discarded` when
+  a user discards it, also when the solver is down or answers with an error.
+  *Violation symptom*: `hang`. *Tier*: correctness-only. *Voided by*: a job
+  queue without a running worker, or a worker process that is killed. A run
+  left in `solving` can be discarded. *(documented, docs/design.md, section 5
+  Workflow)*
 - **`answers-are-checked`** (`solver-exchange`): The built-in adapter accepts
-  only a VROOM response with well-formed routes that names no issue or vehicle
-  outside the request. Anything else fails the run. *Violation symptom*:
-  `wrong-output`. *Tier*: correctness-only. *Voided by*: choosing another
-  registered backend, which then checks its own answers. *(documented,
+  only a JSON object with VROOM's success code whose routes, if any, are well
+  formed and name only issues and vehicles from the request. Anything else
+  fails the run. Issues missing from the answer are not noticed. *Violation
+  symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*: choosing
+  another registered backend, which then checks its own answers. *(documented,
   docs/design.md, section 2, Solver adapter)*
 - **`request-keeps-work-in-window`** (`solver-exchange`): The request asks for
   plans in which the work also ends inside the issue's time window, apart from
   the rounding of the time fields. Longer work is left out with a reason.
   *Violation symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*:
-  nothing in the plugin's settings. *(documented, docs/design.md, section 4
-  Mapping)*
+  choosing another registered backend, which builds its own request.
+  *(documented, docs/design.md, section 4 Mapping)*
 - **`resource-values-checked`** (`resources`): A resource is saved only with
   coordinates in the valid range, an end of work after its start, a break that
   fits its window, and a capacity that is not negative. *Violation symptom*:
@@ -430,17 +438,17 @@ turns it off.
   days. *Violation symptom*: `x-oversized-request`. *Tier*: correctness-only.
   *Voided by*: nothing in the plugin's settings. *(documented, docs/design.md,
   section 3 Data model)*
-- **`stored-answers-read-safely`** (`run-pages`, `solver-exchange`): The run
-  page can show every stored run. An answer that cannot be parsed, or a road
-  line that cannot be decoded, does not break it. The map falls back to
-  straight lines and says so. *Violation symptom*: `crash`. *Tier*:
-  correctness-only. *Voided by*: nothing in the plugin's settings.
-  *(documented, docs/design.md, section 6 UI)*
+- **`stored-answers-read-safely`** (`run-pages`, `solver-exchange`): An answer
+  that cannot be parsed, or a road line that cannot be decoded, does not break
+  the run page. The map falls back to straight lines and says so. *Violation
+  symptom*: `crash`. *Tier*: correctness-only. *Voided by*: a stored JSON
+  object whose lists have another type, from an older version or another
+  backend. *(documented, docs/design.md, section 6 UI)*
 - **`used-resources-are-kept`** (`resources`): A resource that a plan uses
-  cannot be deleted. It can be made inactive. *Violation symptom*:
-  `wrong-output`. *Tier*: correctness-only. *Voided by*: nothing in the
-  plugin's settings. *(documented, `app/models/scheduler_resource.rb`,
-  `restrict_with_error`)*
+  cannot be deleted. It can be made inactive. Deleting the whole project
+  deletes both. *Violation symptom*: `wrong-output`. *Tier*: correctness-only.
+  *Voided by*: nothing in the plugin's settings. *(documented,
+  `app/models/scheduler_resource.rb`, `restrict_with_error`)*
 
 ### Worked routing examples
 
@@ -468,7 +476,7 @@ security-critical report on its own.
 | `backend-sandbox` | Isolation of other solver backends. An adapter is Ruby code inside Redmine. | `solver-exchange`; stated by the interface | security-critical | **yes**: the registry looks like a plugin sandbox and is only a list of classes | *(documented, docs/design.md, section 2, Solver adapter)* |
 | `size-limits` | A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. | `run-pages`, `planning-workflow`, `resources`, `solver-exchange`; absence-based; only the days are capped | security-critical | no | *(assumption, Q8)* |
 | `payload-expiry` | Removal of stored requests and answers. They stay with the run, coordinates included. | `planning-workflow`, `solver-exchange`; stated: kept for debugging and to repeat a run | security-critical | no | *(documented, docs/design.md, section 3 Data model)* |
-| `changes-without-history` | Detection of changes that leave no entry in the issue history, such as a new location, before applying a run. | `planning-workflow`; stated | correctness-only | **yes**: the check for changed issues looks complete and reads only the history | *(documented, docs/design.md, section 5 Workflow)* |
+| `changes-without-history` | Detection of any other change before applying a run, such as a new location, priority, skill, load or relation. | `planning-workflow`; stated | correctness-only | **yes**: the check for changed issues looks complete and covers only dates, times, assignee, estimate, status and project | *(documented, docs/design.md, section 5 Workflow)* |
 | `times-for-every-tracker` | Times on issues whose tracker is not enabled in `redmine_issue_datetime`. Those issues get only dates and the assignee, and a warning is shown. | `planning-workflow`; stated | correctness-only | no | *(documented, README.md, Installation)* |
 
 Well-known attack classes left to others: cross-site request forgery is handled
