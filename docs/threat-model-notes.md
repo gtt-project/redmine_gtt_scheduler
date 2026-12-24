@@ -25,7 +25,8 @@ maintainer answered the questions below and accepted the model in 2026-12.
   Answer: yes. They now cover hidden issues, read-only fields and linked users.
 - **Q6**: Which data may be sent to the solver?
   Answer: ids, coordinates, times and numbers, but no names, subjects or
-  descriptions. This is a guarantee.
+  descriptions. This is a guarantee of the built-in adapter. Another registered
+  backend builds its own request.
 - **Q7**: Are locations of workers and stored plans personal data that the
   operator must protect?
   Answer: yes. The plugin keeps them as long as the run exists and escapes text

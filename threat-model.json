@@ -271,7 +271,7 @@
     {
       "name": "solver-backend",
       "default": "vroom_express",
-      "effect": "voids solver-address-from-settings; voids answers-are-checked",
+      "effect": "voids solver-address-from-settings; voids answers-are-checked; voids only-planning-data-sent",
       "discouraged": false,
       "provenance": "documented",
       "source": "docs/design.md, section 2, Solver adapter"
@@ -343,7 +343,7 @@
       "property": "hidden-issues-stay-hidden",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. Error messages of failed runs carry no text from the solver. Voided by: another registered backend that puts issue data into its error messages.",
+      "conditions": "A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. The error text of the solver goes to the log only, not into the message of a failed run. That message can still name up to ten unknown ids from an answer, and the reason of a failed connection. Voided by: another registered backend that puts issue data into its error messages, or a solver that puts text in place of ids.",
       "provenance": "documented",
       "source": "docs/design.md, section 7 Permissions, lib/redmine_gtt_scheduler/scheduler/route_geo_json.rb, call comment, and adapter.rb, SolverError comment"
     },
@@ -552,7 +552,7 @@
     "Set limits for request size, number of locations and computing time in the solver service.",
     "Grant manage_scheduler to dispatchers and view_scheduler to people who may see plans and worker names.",
     "Dispatchers: review a proposal before applying it. Issue authors influence it through locations, dates and effort.",
-    "Treat the scheduler tables and their backups as location data about workers and sites. Prefer a depot over a home address as the start point.",
+    "Treat the scheduler tables and their backups as location data about workers and sites. Prefer a depot over a home address as the start point. Stored requests have no expiry, and discarding a run keeps them.",
     "Keep a job worker running when you use a queue backend, and keep the queue private to Redmine.",
     "Enable the planned trackers in redmine_issue_datetime."
   ],
