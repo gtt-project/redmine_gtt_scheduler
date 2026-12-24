@@ -1,19 +1,20 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/gtt-project/redmine_gtt_scheduler",
-  "commit": "eba1e418bac6ab75ea06e01e3f50a57f7ce442ac",
+  "commit": "dbeb5c647ac6f41e4bdb42f3a6bf7c8045adf5fc",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, on Redmine 6.0 or later with\n`redmine_gtt` and `redmine_issue_datetime` *(documented, README.md,\nRequirements)*. The solver, by default vroom-express with VROOM and OSRM, is a\nseparate service on an internal network *(documented, docs/design.md, section 8\nInfrastructure)*. The project calls itself early development without a release\nyet *(documented, README.md, Status)*.",
   "confidence": {
-    "documented": 113,
-    "inferred": 35
+    "documented": 125,
+    "inferred": 33
   },
   "components": [
     {
       "name": "run-pages",
       "entry_points": [
-        "get-scheduler-runs-and-get-scheduler-runs-id"
+        "get-scheduler-runs-and-get-scheduler-runs-id",
+        "issues-hidden-from-the-user"
       ],
       "touches": [],
       "in_scope": true,
@@ -36,7 +37,8 @@
     {
       "name": "resources",
       "entry_points": [
-        "scheduler-resources-list-new-create-edit-update-delete"
+        "scheduler-resources-list-new-create-edit-update-delete",
+        "scheduler-resources-create-update"
       ],
       "touches": [],
       "in_scope": true,
@@ -175,6 +177,24 @@
       "source": "docs/design.md, section 3 Data model"
     },
     {
+      "entry_point": "scheduler-resources-create-update",
+      "parameter": "id-of-the-linked-user",
+      "attacker_controllable": "yes",
+      "component": "resources",
+      "caller_must_enforce": "none: linked-users-are-members",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "entry_point": "issues-hidden-from-the-user",
+      "parameter": "issues-that-a-run-of-the-project",
+      "attacker_controllable": "yes",
+      "component": "run-pages",
+      "caller_must_enforce": "none: hidden-issues-stay-hidden",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
       "entry_point": "solve-job",
       "parameter": "run-id-from-the-job-queue",
       "attacker_controllable": "no",
@@ -251,7 +271,7 @@
     {
       "name": "solver-backend",
       "default": "vroom_express",
-      "effect": "voids solver-address-from-settings",
+      "effect": "voids solver-address-from-settings; voids answers-are-checked",
       "discouraged": false,
       "provenance": "documented",
       "source": "docs/design.md, section 2, Solver adapter"
@@ -315,9 +335,41 @@
       "property": "apply-needs-issue-edit-rights",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "Applying a run needs manage_scheduler and also Redmine's permission to edit the attributes of every planned issue. One issue the user cannot edit stops the whole apply (lib/redmine_gtt_scheduler/scheduler/solution_applier.rb:33). Voided by: nothing in the plugin's settings.",
+      "conditions": "Applying a run needs manage_scheduler and also that the user may see every planned issue, may edit its attributes, and may change the start date, the due date and, for a linked user, the assignee under the workflow. One issue that fails stops the whole apply (lib/redmine_gtt_scheduler/scheduler/solution_applier.rb:83). Voided by: nothing in the plugin's settings.",
       "provenance": "documented",
       "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "property": "hidden-issues-stay-hidden",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "property": "linked-users-are-members",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "A resource can be linked only to a member of the project, so the form cannot be used to read the name of another user. The check runs when the link changes; links made before the check existed stay. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 7 Permissions"
+    },
+    {
+      "property": "runs-change-state-once",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "A run is applied at most once. Solving, applying and discarding lock the run, so a late or repeated job cannot change an applied or discarded run. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, call comment, and app/models/scheduler_run.rb, start_solving comment"
+    },
+    {
+      "property": "outdated-plans-are-refused",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "Applying is refused when a planned issue was closed, moved to another project, rescheduled, reassigned or given another estimate after the run was started. Voided by: changes that leave no entry in the issue history.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 5 Workflow"
     },
     {
       "property": "nothing-written-before-apply",
@@ -339,7 +391,7 @@
       "property": "solver-address-from-settings",
       "violation_symptom": "x-ssrf",
       "severity_tier": "security",
-      "conditions": "The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:93). Voided by: choosing another registered backend, which then decides for itself.",
+      "conditions": "The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:107). Voided by: choosing another registered backend, which then decides for itself.",
       "provenance": "documented",
       "source": "docs/design.md, section 8 Infrastructure"
     },
@@ -347,7 +399,7 @@
       "property": "apply-all-or-nothing",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "The apply step changes all planned issues in one transaction, or none. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin's settings.",
+      "conditions": "The apply step changes all planned issues in one transaction, or none. If Redmine moves a planned date while saving, nothing is applied. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin's settings.",
       "provenance": "documented",
       "source": "lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, class comment"
     },
@@ -355,9 +407,33 @@
       "property": "run-always-ends",
       "violation_symptom": "hang",
       "severity_tier": "correctness",
-      "conditions": "A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed.",
+      "conditions": "A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed. A run left in solving can be discarded.",
       "provenance": "documented",
       "source": "docs/design.md, section 5 Workflow"
+    },
+    {
+      "property": "answers-are-checked",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "The built-in adapter accepts only a VROOM response with well-formed routes that names no issue or vehicle outside the request. Anything else fails the run. Voided by: choosing another registered backend, which then checks its own answers.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 2, Solver adapter"
+    },
+    {
+      "property": "request-keeps-work-in-window",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "The request asks for plans in which the work also ends inside the issue's time window, apart from the rounding of the time fields. Longer work is left out with a reason. Voided by: nothing in the plugin's settings.",
+      "provenance": "documented",
+      "source": "docs/design.md, section 4 Mapping"
+    },
+    {
+      "property": "resource-values-checked",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "A resource is saved only with coordinates in the valid range, an end of work after its start, a break that fits its window, and a capacity that is not negative. Voided by: values written past the validations.",
+      "provenance": "documented",
+      "source": "app/models/scheduler_resource.rb, validations"
     },
     {
       "property": "planning-range-capped",
@@ -435,6 +511,13 @@
       "source": "docs/design.md, section 3 Data model"
     },
     {
+      "property": "changes-without-history",
+      "reason": "Detection of changes that leave no entry in the issue history, such as a new location, before applying a run. stated",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "docs/design.md, section 5 Workflow"
+    },
+    {
       "property": "times-for-every-tracker",
       "reason": "Times on issues whose tracker is not enabled in redmine_issue_datetime. Those issues get only dates and the assignee, and a warning is shown. stated",
       "false_friend": false,
@@ -446,8 +529,10 @@
     "read-plans",
     "change-issues-or-resources",
     "change-plans",
+    "read-hidden-issues",
     "reach-another-project-s-plans",
-    "change-issues-they-may-not-edit",
+    "change-issues-or-fields-they-may-not-edit",
+    "learn-names-of-users-outside-the-project",
     "reach-another-project-s-data",
     "overload-the-solver",
     "distort-a-plan",
@@ -523,7 +608,7 @@
     {
       "claim": "Q5: Are the access rules in §1.11 complete and worded correctly?",
       "field": "properties_provided",
-      "proposed": "yes for this draft. Please check the wording before the model is accepted"
+      "proposed": "yes. They now cover hidden issues, read-only fields and linked users. Please check the wording"
     },
     {
       "claim": "Q6: Which data may be sent to the solver?",
@@ -541,9 +626,9 @@
       "proposed": "yes, as a stated limit. The solver service has its own limits"
     },
     {
-      "claim": "Q9: Which of these should become guarantees: solving, applying and discarding one run are kept apart, and resource numbers are checked for valid ranges?",
-      "field": "properties_provided",
-      "proposed": "both, as correctness-only properties, once the open pull requests about them are merged"
+      "claim": "Q9: Is \"the last write wins\" acceptable when two people edit the same resource?",
+      "field": "entry_points",
+      "proposed": "yes, because runs are locked and a resource is a small form"
     },
     {
       "claim": "Q10: Is a deployment for production use supported before the first release?",
@@ -558,7 +643,7 @@
     {
       "claim": "Q12: How is this model kept up to date?",
       "field": "§1.1",
-      "proposed": "`strict` policy, bound again to each release and first of all after the currently open pull requests are merged"
+      "proposed": "`strict` policy, bound again to each release"
     }
   ]
 }

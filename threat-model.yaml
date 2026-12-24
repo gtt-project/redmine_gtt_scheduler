@@ -1,13 +1,13 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_scheduler
-prose_version: threat-model.md@sha256:f043f92a397b73e93299a3af960c131c62b85f05a1e4c60a6e9e528031293330
+prose_version: threat-model.md@sha256:6aade146497b549a1519bd24e2111bebee47930612c08998a1489921f25a2440
 model_status: draft
 triage_policy: strict
 confidence:
-  documented: 113
+  documented: 125
   maintainer: 0
-  inferred: 3
+  inferred: 1
   assumption: 32
 generation:
   model: Claude Opus 5.6 (claude-opus-5-6)
@@ -216,6 +216,28 @@ entry_points:
     provenance:
       kind: documented
       source: docs/design.md, section 3 Data model
+- id: scheduler-resources-create-update
+  component: resources
+  parameters:
+  - name: id-of-the-linked-user
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: linked-users-are-members'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 7 Permissions
+- id: issues-hidden-from-the-user
+  component: run-pages
+  parameters:
+  - name: issues-that-a-run-of-the-project
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: hidden-issues-stay-hidden'
+    provenance:
+      kind: documented
+      source: docs/design.md, section 7 Permissions
 - id: solve-job
   component: planning-workflow
   parameters:
@@ -390,11 +412,12 @@ contract_dimensions:
     source: docs/design.md, section 5 Workflow
 - component: planning-workflow
   dimension: concurrency-reentrancy
-  status: unresolved
-  conditions: whether solving, applying and discarding the same run at the same time are kept apart
+  status: claimed
+  conditions: solving, applying and discarding one run lock the run and check its status
+  property_id: runs-change-state-once
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: documented
+    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, call comment
 - component: planning-workflow
   dimension: resource-complexity
   status: disclaimed
@@ -406,18 +429,19 @@ contract_dimensions:
 - component: planning-workflow
   dimension: x-authorization
   status: claimed
-  conditions: every route checks the module and one permission; apply also checks the right to edit each issue
+  conditions: every route checks the module and one permission; apply also checks that the user may see and edit each issue and the planned fields
   property_id: apply-needs-issue-edit-rights
   provenance:
     kind: documented
     source: docs/design.md, section 7 Permissions
 - component: resources
   dimension: numeric-domain
-  status: unresolved
-  conditions: which number ranges are refused for coordinates, breaks and capacity
+  status: claimed
+  conditions: coordinates, working hours, break and capacity are checked when a resource is saved
+  property_id: resource-values-checked
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: documented
+    source: app/models/scheduler_resource.rb, validations
 - component: resources
   dimension: failure-atomicity
   status: not-applicable
@@ -487,11 +511,11 @@ contract_dimensions:
 - component: solver-exchange
   dimension: failure-atomicity
   status: claimed
-  conditions: a solver error, a timeout or an answer that is not JSON fails the run and stores no plan
-  property_id: run-always-ends
+  conditions: a solver error, a timeout, an answer that is not a VROOM response or one with unknown ids fails the run and stores no plan
+  property_id: answers-are-checked
   provenance:
     kind: documented
-    source: docs/design.md, section 5 Workflow
+    source: docs/design.md, section 2, Solver adapter
 - component: solver-exchange
   dimension: recursive-cyclic-topology
   status: not-applicable
@@ -510,7 +534,7 @@ contract_dimensions:
 - component: solver-exchange
   dimension: serialization-reconstruction
   status: disclaimed
-  conditions: the content of the answer is taken from the solver
+  conditions: the order, times and choice of issues are taken from the solver
   property_id: plan-correctness
   provenance:
     kind: assumption
@@ -638,8 +662,10 @@ adversaries:
   excluded_capabilities:
   - cannot-start-apply-or-discard-runs
   - cannot-manage-resources
+  - cannot-see-issues-that-redmine-hides-from-them
   goals:
   - change-plans
+  - read-hidden-issues
   - reach-another-project-s-plans
   provenance:
     kind: documented
@@ -650,10 +676,11 @@ adversaries:
   - start-apply-and-discard-runs
   - enter-any-resource-data
   excluded_capabilities:
-  - cannot-edit-issues-that-redmine-does-not-let-them-edit
+  - cannot-see-or-edit-issues-that-redmine-does-not-let-them-see-or-edit
   - cannot-change-plugin-settings
   goals:
-  - change-issues-they-may-not-edit
+  - change-issues-or-fields-they-may-not-edit
+  - learn-names-of-users-outside-the-project
   - reach-another-project-s-data
   - overload-the-solver
   provenance:
@@ -797,6 +824,8 @@ build_flags:
   affects_properties:
   - property_id: solver-address-from-settings
     effect: voids
+  - property_id: answers-are-checked
+    effect: voids
   provenance:
     kind: documented
     source: docs/design.md, section 2, Solver adapter
@@ -853,12 +882,57 @@ properties_claimed:
   components:
   - planning-workflow
   tier: security-critical
-  conditions: 'Applying a run needs manage_scheduler and also Redmine''s permission to edit the attributes of every planned issue. One issue the user cannot edit stops the whole apply (lib/redmine_gtt_scheduler/scheduler/solution_applier.rb:33). Voided by: nothing in the plugin''s settings.'
+  conditions: 'Applying a run needs manage_scheduler and also that the user may see every planned issue, may edit its attributes, and may change the start date, the due date and, for a linked user, the assignee under the workflow. One issue that fails stops the whole apply (lib/redmine_gtt_scheduler/scheduler/solution_applier.rb:83). Voided by: nothing in the plugin''s settings.'
   violation_symptoms:
   - x-auth-bypass
   provenance:
     kind: documented
     source: docs/design.md, section 7 Permissions
+- id: hidden-issues-stay-hidden
+  kind: confidentiality
+  components:
+  - run-pages
+  - solver-exchange
+  tier: security-critical
+  conditions: 'A run plans only issues that the user who started it may see. On the run page, a stop at an issue the viewer may not see is a bare number with its times, without subject or location, and the route line of that day is left out. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- id: linked-users-are-members
+  kind: confidentiality
+  components:
+  - resources
+  tier: security-critical
+  conditions: 'A resource can be linked only to a member of the project, so the form cannot be used to read the name of another user. The check runs when the link changes; links made before the check existed stay. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: docs/design.md, section 7 Permissions
+- id: runs-change-state-once
+  kind: integrity
+  components:
+  - planning-workflow
+  tier: correctness-only
+  conditions: 'A run is applied at most once. Solving, applying and discarding lock the run, so a late or repeated job cannot change an applied or discarded run. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_scheduler/scheduler/solution_applier.rb, call comment, and app/models/scheduler_run.rb, start_solving comment
+- id: outdated-plans-are-refused
+  kind: integrity
+  components:
+  - planning-workflow
+  tier: correctness-only
+  conditions: 'Applying is refused when a planned issue was closed, moved to another project, rescheduled, reassigned or given another estimate after the run was started. Voided by: changes that leave no entry in the issue history.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
 - id: nothing-written-before-apply
   kind: integrity
   components:
@@ -889,7 +963,7 @@ properties_claimed:
   components:
   - solver-exchange
   tier: security-critical
-  conditions: 'The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:93). Voided by: choosing another registered backend, which then decides for itself.'
+  conditions: 'The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:107). Voided by: choosing another registered backend, which then decides for itself.'
   violation_symptoms:
   - x-ssrf
   provenance:
@@ -900,7 +974,7 @@ properties_claimed:
   components:
   - planning-workflow
   tier: correctness-only
-  conditions: 'The apply step changes all planned issues in one transaction, or none. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin''s settings.'
+  conditions: 'The apply step changes all planned issues in one transaction, or none. If Redmine moves a planned date while saving, nothing is applied. Every change to a planned issue is in its history. If times cannot be stored, a warning names the issues. Voided by: nothing in the plugin''s settings.'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -912,12 +986,45 @@ properties_claimed:
   - planning-workflow
   - solver-exchange
   tier: correctness-only
-  conditions: 'A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed.'
+  conditions: 'A solve that starts ends as proposed or failed with a message, also when the solver is down or answers with an error. Voided by: a job queue without a running worker, or a worker process that is killed. A run left in solving can be discarded.'
   violation_symptoms:
   - hang
   provenance:
     kind: documented
     source: docs/design.md, section 5 Workflow
+- id: answers-are-checked
+  kind: correctness
+  components:
+  - solver-exchange
+  tier: correctness-only
+  conditions: 'The built-in adapter accepts only a VROOM response with well-formed routes that names no issue or vehicle outside the request. Anything else fails the run. Voided by: choosing another registered backend, which then checks its own answers.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: docs/design.md, section 2, Solver adapter
+- id: request-keeps-work-in-window
+  kind: correctness
+  components:
+  - solver-exchange
+  tier: correctness-only
+  conditions: 'The request asks for plans in which the work also ends inside the issue''s time window, apart from the rounding of the time fields. Longer work is left out with a reason. Voided by: nothing in the plugin''s settings.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: docs/design.md, section 4 Mapping
+- id: resource-values-checked
+  kind: correctness
+  components:
+  - resources
+  tier: correctness-only
+  conditions: 'A resource is saved only with coordinates in the valid range, an end of work after its start, a break that fits its window, and a capacity that is not negative. Voided by: values written past the validations.'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: app/models/scheduler_resource.rb, validations
 - id: planning-range-capped
   kind: resource-bound
   components:
@@ -1021,6 +1128,15 @@ properties_disclaimed:
   provenance:
     kind: documented
     source: docs/design.md, section 3 Data model
+- id: changes-without-history
+  components:
+  - planning-workflow
+  conditions: Detection of changes that leave no entry in the issue history, such as a new location, before applying a run. stated
+  tier: correctness-only
+  false_friend: true
+  provenance:
+    kind: documented
+    source: docs/design.md, section 5 Workflow
 - id: times-for-every-tracker
   components:
   - planning-workflow
