@@ -70,7 +70,7 @@ class ProblemBuilderTest < ActiveSupport::TestCase
   test 'time windows come from issue datetimes and are clamped to the planning day' do
     issue = Issue.find(1)
     place(issue, 139.7, 35.68)
-    issue.update!(start_date: @day, due_date: @day, start_time: '09:00', due_time: '12:00')
+    issue.update!(start_date: @day, due_date: @day, start_time: '09:00', due_time: '12:00', estimated_hours: 1)
     build_resource(@project)
 
     problem = Builder.new(build_run(@project, @user, @day)).build

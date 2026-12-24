@@ -121,7 +121,7 @@ class SkillsTest < ActiveSupport::TestCase
     field = create_skills_field
     require_skills(@issue, field, ['electric'])
     @issue.update!(start_date: @day, due_date: @day,
-                   start_time: '14:00', due_time: '15:00')
+                   start_time: '14:00', due_time: '15:00', estimated_hours: 1)
     # Has the skill, but works mornings only.
     build_resource(@project, name: 'Electrician',
                              skills: ['electric'], work_starts: '08:00', work_ends: '12:00')

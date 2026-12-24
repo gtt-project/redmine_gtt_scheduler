@@ -56,6 +56,16 @@ class UnassignedReportTest < ActiveSupport::TestCase
     assert_equal Report::LONGER_THAN_SHIFT, report[@issue.id]
   end
 
+  test 'a task whose window leaves too little of a shift is reported as such' do
+    build_resource(@project, work_starts: '08:00', work_ends: '17:00')
+    @issue.reload.update!(start_date: @day, due_date: @day, start_time: '06:00', due_time: '10:00',
+                          estimated_hours: 3.0)
+
+    report = Report.call(run_with_unassigned([@issue.id]))
+
+    assert_equal Report::WINDOW_TOO_SHORT, report[@issue.id]
+  end
+
   test 'a task that simply did not fit is distinguished from an impossible one' do
     build_resource(@project, work_starts: '08:00', work_ends: '17:00')
     @issue.update_columns(estimated_hours: 1.0)

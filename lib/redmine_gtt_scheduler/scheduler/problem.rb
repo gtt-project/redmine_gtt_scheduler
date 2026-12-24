@@ -1,8 +1,10 @@
 module RedmineGttScheduler
   module Scheduler
     # Backend-independent description of one optimization problem.
-    # Locations are [lon, lat]; time windows are [open, close] in epoch
-    # seconds; service durations are seconds. skills are integer ids
+    # Locations are [lon, lat]; service durations are seconds. Time windows
+    # are [open, close] in epoch seconds and cover the whole of the work or
+    # break, not only its start; an adapter whose solver reads them
+    # differently has to convert them. skills are integer ids
     # assigned per problem (see ProblemBuilder#skill_id_map): a job may
     # only be served by a vehicle whose skills cover the job's.
     # delivery/capacity are single-element arrays (one load dimension).
