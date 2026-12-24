@@ -71,7 +71,8 @@ class VroomExpressAdapterTest < ActiveSupport::TestCase
     error = assert_raises(RedmineGttScheduler::Scheduler::Adapter::SolverError) do
       Adapter.new(transport: transport).solve(simple_problem)
     end
-    assert_includes error.message, 'invalid profile'
+    assert_includes error.message, 'VROOM error 3'
+    assert_not_includes error.message, 'invalid profile'
   end
 
   test 'raises a solver error for an unparsable response' do

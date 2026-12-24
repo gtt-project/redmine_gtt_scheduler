@@ -17,7 +17,7 @@ module RedmineGttScheduler
         request = build_request(problem)
         response = parse_response(post(request))
         if response['code'] != 0
-          raise SolverError, "VROOM error #{response['code']}: #{response['error']}"
+          raise vroom_error(response)
         end
 
         validate_routes(problem, response)
@@ -127,6 +127,13 @@ module RedmineGttScheduler
         raise unexpected_response
       rescue JSON::ParserError
         raise unexpected_response
+      end
+
+      # VROOM names the coordinates it could not route, and everyone who may
+      # see the run reads the message, so its text goes to the log only.
+      def vroom_error(response)
+        Rails.logger.error("[Scheduler] VROOM error #{response['code']}: #{response['error']}")
+        SolverError.new("VROOM error #{response['code']}, see the Redmine log for details")
       end
 
       def unexpected_response

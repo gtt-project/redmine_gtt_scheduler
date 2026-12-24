@@ -37,7 +37,8 @@ module RedmineGttScheduler
           "[Scheduler] run #{@run.id} crashed: #{e.class}: #{e.message}\n" \
           "#{e.backtrace&.first(10)&.join("\n")}"
         )
-        fail_run("#{e.class}: #{e.message}")
+        # The message of an unexpected error can contain issue data.
+        fail_run("#{e.class}, see the Redmine log for details")
         @run
       end
 
