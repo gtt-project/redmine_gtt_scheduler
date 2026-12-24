@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_scheduler
-prose_version: threat-model.md@sha256:82fedcefd4a0733e53aa4f351be18b8a841ef03dc0b44db5b86097b6944dd3a1
+prose_version: threat-model.md@sha256:ff28bfab8272ba77c9e154db35724c4b2c33a51b1ebd1fc82bc20d3d888e8a23
 model_status: draft
 triage_policy: strict
 confidence:

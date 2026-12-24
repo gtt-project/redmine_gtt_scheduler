@@ -5,7 +5,7 @@
 - **Project**: redmine_gtt_scheduler, version 0.1.0 (`init.rb`), repository
   <https://github.com/gtt-project/redmine_gtt_scheduler>. A Redmine plugin,
   licensed GPL-3.0.
-- **Version binding**: commit `dbeb5c647ac6f41e4bdb42f3a6bf7c8045adf5fc` on
+- **Version binding**: commit `985db0c7b0b52db4a590e2e9b442bad98dc5923d` on
   `main` (2026-12-24). A report against version *N* is triaged against the
   model as it stood at *N*. Unmerged branches and open pull requests are not
   modeled.

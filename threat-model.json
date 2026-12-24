@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/gtt-project/redmine_gtt_scheduler",
-  "commit": "dbeb5c647ac6f41e4bdb42f3a6bf7c8045adf5fc",
+  "commit": "985db0c7b0b52db4a590e2e9b442bad98dc5923d",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, on Redmine 6.0 or later with\n`redmine_gtt` and `redmine_issue_datetime` *(documented, README.md,\nRequirements)*. The solver, by default vroom-express with VROOM and OSRM, is a\nseparate service on an internal network *(documented, docs/design.md, section 8\nInfrastructure)*. The project calls itself early development without a release\nyet *(documented, README.md, Status)*.",
