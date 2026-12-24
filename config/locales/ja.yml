@@ -97,3 +97,6 @@ ja:
   text_scheduler_resource_end_hint: 終了地点を空にすると開始地点に戻ります。
   text_scheduler_vroom_url_hint: vroom-expressサービスのベースURL（例 http://vroom:3000）
   text_scheduler_default_service_hint: チケットに予定工数がない場合に使用します。
+  text_scheduler_issues_changed: "実行の開始後に完了または移動されたか、日付、予定工数、担当者が変更されたチケットがあります: %{ids}。最新のデータで計画するには、新しく実行してください。"
+  text_scheduler_dates_not_kept: "先行チケットや子チケットなど、関連するチケットと計画の日付が合わないチケットがあります: %{ids}。適用は行われませんでした。"
+  text_scheduler_apply_again: "同時に別の変更が保存されていました。適用は行われませんでした。もう一度お試しください。"

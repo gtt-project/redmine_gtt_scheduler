@@ -26,6 +26,9 @@ class SchedulerResource < ApplicationRecord
                             allow_nil: true
   validate :validate_break
   validate :validate_work_range
+  # The form only offers members; without this check any user id could be
+  # submitted to read the name behind it.
+  validate :validate_user_is_member, if: :user_id_changed?
 
   scope :active, -> { where(active: true) }
   scope :sorted, -> { order(:name) }
@@ -72,6 +75,12 @@ class SchedulerResource < ApplicationRecord
   end
 
   private
+
+  def validate_user_is_member
+    return if user_id.nil? || project.nil? || project.users.exists?(id: user_id)
+
+    errors.add(:user_id, :invalid)
+  end
 
   def validate_work_range
     starts = self.class.minutes_of_day(work_starts)

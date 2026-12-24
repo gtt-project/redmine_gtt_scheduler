@@ -14,7 +14,8 @@ module RedmineGttScheduler
       end
 
       def call
-        @run.update!(status: SchedulerRun::SOLVING)
+        return @run unless @run.start_solving
+
         problem = ProblemBuilder.new(@run).build
         unless problem.solvable?
           fail_run('No plannable issues or no active resources for this day.',
@@ -56,7 +57,7 @@ module RedmineGttScheduler
       end
 
       def persist(problem, solution)
-        SchedulerRun.transaction do
+        while_solving do
           @run.scheduler_assignments.delete_all
           solution.assignments.each do |assignment|
             @run.scheduler_assignments.create!(
@@ -98,7 +99,19 @@ module RedmineGttScheduler
           error_message: message.to_s.truncate(2000)
         }
         attributes[:excluded_issues] = JSON.generate(excluded) if excluded
-        @run.update!(attributes)
+        # A failed save leaves its changes on the record, and a changed record
+        # cannot be locked.
+        @run.reload
+        while_solving { @run.update!(attributes) }
+      rescue ActiveRecord::RecordNotFound
+        # The project was deleted while its run was being solved.
+        nil
+      end
+
+      # Stores a result only if the run still waits for one: it may have been
+      # discarded while the solver was working.
+      def while_solving
+        @run.with_lock { yield if @run.solving? }
       end
     end
   end

@@ -198,7 +198,16 @@ are explicitly out of scope for v1 and tracked as later phases.
    `starts_at` / `ends_at` through redmine_issue_datetime and sets
    `assigned_to` when the resource is linked to a user. All changes are
    journalized with a note referencing the run. The run becomes `applied`.
-5. Runs can also be `discarded` without touching any issue.
+   Applying is refused, naming the issues, when one of them was closed,
+   moved to another project, rescheduled, reassigned or given another
+   estimate after the run was started. Changes that leave no journal, such
+   as a new location, are not detected.
+   Issues are saved in the order of their planned start, because core moves
+   an issue when the one it follows is saved. If the planned dates still do
+   not survive, for example because the plan contradicts a "precedes"
+   relation, nothing is applied.
+5. Runs can also be `discarded` without touching any issue. This includes
+   a run that is still `solving`; a result that arrives later is dropped.
 
 Nothing modifies issues before the apply step. A run is reproducible from
 its stored request payload.
@@ -221,7 +230,13 @@ its stored request payload.
 - `view_scheduler`: see runs and results.
 - `manage_scheduler`: create/solve/apply/discard runs, manage resources.
 - Applying additionally requires edit permission on each affected issue;
-  issues the user cannot edit block the apply with a clear message.
+  issues the user cannot edit block the apply with a clear message. This
+  includes issues the user cannot see, and fields that the workflow makes
+  read-only.
+- A run plans only issues visible to the user who started it. On the run
+  page, stops at issues the viewer cannot see appear as a bare number,
+  without subject or location.
+- A resource can be linked only to a member of the project.
 
 ## 8. Infrastructure: solver service
 
