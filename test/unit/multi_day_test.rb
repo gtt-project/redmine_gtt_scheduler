@@ -48,6 +48,18 @@ class MultiDayTest < ActiveSupport::TestCase
     assert run.valid?
   end
 
+  test 'the longest range is allowed and a huge one is refused without listing its days' do
+    run = build_run(@project, @user, DAY_ONE, scheduled_until: DAY_ONE + SchedulerRun::MAX_PLANNING_DAYS - 1)
+    assert run.valid?
+
+    run.scheduled_until = DAY_ONE + SchedulerRun::MAX_PLANNING_DAYS
+    assert_not run.valid?
+
+    run.expects(:planning_days).never
+    run.scheduled_until = Date.new(999_999, 1, 1)
+    assert_not run.valid?
+  end
+
   test 'an end date equal to the start is a single-day run' do
     run = build_run(@project, @user, DAY_ONE, scheduled_until: DAY_ONE)
 
