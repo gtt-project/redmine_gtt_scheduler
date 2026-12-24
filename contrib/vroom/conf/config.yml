@@ -5,7 +5,7 @@
 # The upstream default file is at
 # https://github.com/VROOM-Project/vroom-express/blob/master/config.yml
 cliArgs:
-  geometry: false # phase 2 will request geometry per call for the map view
+  geometry: false # the plugin asks for it per request
   planmode: false
   threads: 4
   explore: 5
