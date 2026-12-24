@@ -23,10 +23,7 @@ Please include:
 ## What is in scope
 
 [`threat-model.md`](threat-model.md) describes what this plugin protects, what
-it leaves to Redmine and to the operator, and how a report is judged. It is a
-draft: the maintainers have not confirmed it yet, and its open questions are
-listed in section 1.18. Until then a report is not closed on the basis of an
-unconfirmed statement in it.
+it leaves to Redmine and to the operator, and how a report is judged.
 
 Problems in Redmine, `redmine_gtt`, `redmine_issue_datetime`, VROOM, vroom-express or OSRM belong to those projects.
 If you are not sure where a problem belongs, report it here.

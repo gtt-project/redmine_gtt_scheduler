@@ -1,14 +1,14 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_scheduler
-prose_version: threat-model.md@sha256:ff28bfab8272ba77c9e154db35724c4b2c33a51b1ebd1fc82bc20d3d888e8a23
-model_status: draft
+prose_version: threat-model.md@sha256:e44bbc760e14b1531dacbadf53a2fc470b2345e8053760d8d60bb795f3229b44
+model_status: accepted
 triage_policy: strict
 confidence:
   documented: 125
-  maintainer: 0
-  inferred: 1
-  assumption: 32
+  maintainer: 35
+  inferred: 0
+  assumption: 0
 generation:
   model: Claude Opus 5.6 (claude-opus-5-6)
   effort: session-default
@@ -68,8 +68,8 @@ components:
   scope: out
   reason: 'out of scope per §1.3: development files that a production Redmine does not load'
   provenance:
-    kind: assumption
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 host_side_effects:
 - effect: x-database-writes
   stance: present
@@ -116,8 +116,8 @@ host_side_effects:
   - solver-exchange
   conditions: the shipped Ruby starts none
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: filesystem
   stance: absent
   components:
@@ -127,8 +127,8 @@ host_side_effects:
   - solver-exchange
   conditions: the plugin itself reads and writes no files at run time
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: environment-reads
   stance: absent
   components:
@@ -138,8 +138,8 @@ host_side_effects:
   - solver-exchange
   conditions: the shipped Ruby reads none
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 entry_points:
 - id: all-routes-below-projects-project-id
   component: planning-workflow
@@ -191,8 +191,8 @@ entry_points:
     obligation_id: grant-manage-scheduler-to-dispatchers
     caller_must_enforce: grant manage_scheduler only to dispatchers
     provenance:
-      kind: assumption
-      question_id: Q8
+      kind: maintainer
+      date: 2026-12
 - id: post-scheduler-runs-id-apply-and-discard
   component: planning-workflow
   parameters:
@@ -248,8 +248,8 @@ entry_points:
     obligation_id: keep-the-job-queue-private
     caller_must_enforce: keep the job queue private to Redmine
     provenance:
-      kind: assumption
-      question_id: Q11
+      kind: maintainer
+      date: 2026-12
 - id: issues-of-the-project
   component: solver-exchange
   parameters:
@@ -269,8 +269,8 @@ entry_points:
     obligation_id: limit-the-solver-service
     caller_must_enforce: set size and time limits in the solver service
     provenance:
-      kind: assumption
-      question_id: Q8
+      kind: maintainer
+      date: 2026-12
 - id: solver-answer
   component: solver-exchange
   parameters:
@@ -355,8 +355,8 @@ contract_dimensions:
   conditions: the reasons for unplanned issues are computed again on every view
   property_id: size-limits
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: run-pages
   dimension: x-authorization
   status: claimed
@@ -400,8 +400,8 @@ contract_dimensions:
   status: not-applicable
   conditions: the job carries only a run id
   provenance:
-    kind: assumption
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
 - component: planning-workflow
   dimension: reference-lifecycle
   status: claimed
@@ -424,8 +424,8 @@ contract_dimensions:
   conditions: no limit on the number of runs
   property_id: size-limits
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: planning-workflow
   dimension: x-authorization
   status: claimed
@@ -481,10 +481,10 @@ contract_dimensions:
 - component: resources
   dimension: concurrency-reentrancy
   status: not-applicable
-  conditions: last write wins on one row
+  conditions: a later save of the same resource wins, without a warning
   provenance:
-    kind: assumption
-    question_id: Q9
+    kind: maintainer
+    date: 2026-12
 - component: resources
   dimension: resource-complexity
   status: not-applicable
@@ -537,8 +537,8 @@ contract_dimensions:
   conditions: the order, times and choice of issues are taken from the solver
   property_id: plan-correctness
   provenance:
-    kind: assumption
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - component: solver-exchange
   dimension: reference-lifecycle
   status: not-applicable
@@ -559,8 +559,8 @@ contract_dimensions:
   conditions: the number of issues, and with it the request, grows with the project
   property_id: size-limits
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: solver-exchange
   dimension: x-outbound-requests
   status: claimed
@@ -571,11 +571,12 @@ contract_dimensions:
     source: docs/design.md, section 8 Infrastructure
 - component: solver-exchange
   dimension: x-data-minimization
-  status: unresolved
-  conditions: which issue data may leave Redmine towards the solver
+  status: claimed
+  conditions: only ids, coordinates, times and numbers leave Redmine towards the solver
+  property_id: only-planning-data-sent
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 outputs:
 - component: solver-exchange
   channel: request-to-the-solver
@@ -696,8 +697,8 @@ adversaries:
   - distort-a-plan
   - make-solving-fail-or-take-long
   provenance:
-    kind: assumption
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - name: someone-on-the-network-between-redmine-and-the
   scope: out
   capabilities:
@@ -705,8 +706,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: assumption
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
 - name: administrator-operator-or-author-of-an-installed-backend
   scope: out
   capabilities:
@@ -714,8 +715,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: assumption
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
 dependency_policy:
   zero_runtime_dependencies: false
   provenance:
@@ -789,8 +790,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 build_policy:
   security_relevant_flags_present: true
   provenance:
@@ -969,6 +970,17 @@ properties_claimed:
   provenance:
     kind: documented
     source: docs/design.md, section 8 Infrastructure
+- id: only-planning-data-sent
+  kind: confidentiality
+  components:
+  - solver-exchange
+  tier: security-critical
+  conditions: 'The built-in adapter sends ids, coordinates, time windows, durations, priorities, loads and numeric skill ids. It sends no names, subjects or descriptions. Voided by: choosing another registered backend, which builds its own request.'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: maintainer
+    date: 2026-12
 - id: apply-all-or-nothing
   kind: integrity
   components:
@@ -1072,22 +1084,22 @@ properties_disclaimed:
 - id: transport-to-the-solver
   components:
   - solver-exchange
-  conditions: Encryption of the solver traffic. The default address uses http; an https address works. absence-based
+  conditions: Encryption of the solver traffic. The default address uses http; an https address works. stated limit
   tier: security-critical
   false_friend: false
   provenance:
-    kind: assumption
-    question_id: Q11
+    kind: maintainer
+    date: 2026-12
 - id: plan-correctness
   components:
   - solver-exchange
   - planning-workflow
-  conditions: A plan that is optimal, feasible in real traffic, or safe to follow without review. absence-based
+  conditions: A plan that is optimal, feasible in real traffic, or safe to follow without review. stated limit
   tier: correctness-only
   false_friend: true
   provenance:
-    kind: assumption
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - id: unassigned-reasons-from-the-solver
   components:
   - run-pages
@@ -1112,12 +1124,12 @@ properties_disclaimed:
   - planning-workflow
   - resources
   - solver-exchange
-  conditions: A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. absence-based; only the days are capped
+  conditions: A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. stated limit; only the days are capped
   tier: security-critical
   false_friend: false
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: payload-expiry
   components:
   - planning-workflow
@@ -1163,8 +1175,8 @@ downstream_responsibilities:
   enforces:
   - trusted-solver-address
   provenance:
-    kind: assumption
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - id: set-solver-limits
   component: solver-exchange
   statement: Set limits for request size, number of locations and computing time in the solver service.
@@ -1198,8 +1210,8 @@ downstream_responsibilities:
   enforces:
   - payload-expiry
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: run-a-job-worker
   component: planning-workflow
   statement: Keep a job worker running when you use a queue backend, and keep the queue private to Redmine.
@@ -1241,8 +1253,8 @@ known_misuses:
   pattern: Using home addresses as start points without telling the workers
   safer_alternative: use a depot, or agree on it first
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 known_non_findings:
 - id: derived-unassigned-reason
   symptom: wrong-output

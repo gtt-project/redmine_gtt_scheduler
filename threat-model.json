@@ -6,8 +6,8 @@
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, on Redmine 6.0 or later with\n`redmine_gtt` and `redmine_issue_datetime` *(documented, README.md,\nRequirements)*. The solver, by default vroom-express with VROOM and OSRM, is a\nseparate service on an internal network *(documented, docs/design.md, section 8\nInfrastructure)*. The project calls itself early development without a release\nyet *(documented, README.md, Status)*.",
   "confidence": {
-    "documented": 125,
-    "inferred": 33
+    "documented": 160,
+    "inferred": 0
   },
   "components": [
     {
@@ -82,8 +82,8 @@
     {
       "item": "tests-and-ci",
       "reason": "out of scope per §1.3: development files that a production Redmine does not load",
-      "provenance": "inferred",
-      "source": "open question Q1"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     }
   ],
   "trust_boundaries": [
@@ -155,8 +155,8 @@
       "attacker_controllable": "yes",
       "component": "planning-workflow",
       "caller_must_enforce": "grant manage_scheduler only to dispatchers",
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "post-scheduler-runs-id-apply-and-discard",
@@ -200,8 +200,8 @@
       "attacker_controllable": "no",
       "component": "planning-workflow",
       "caller_must_enforce": "keep the job queue private to Redmine",
-      "provenance": "inferred",
-      "source": "open question Q11"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "issues-of-the-project",
@@ -218,8 +218,8 @@
       "attacker_controllable": "yes",
       "component": "solver-exchange",
       "caller_must_enforce": "set size and time limits in the solver service",
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "solver-answer",
@@ -249,7 +249,7 @@
     "does_not": [
       "**Solver network**: the solver is reached on a private network and has no authentication of its own."
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "build_variants": [
     {
@@ -320,7 +320,7 @@
       "someone-on-the-network-between-redmine-and-the",
       "administrator-operator-or-author-of-an-installed-backend"
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "properties_provided": [
     {
@@ -394,6 +394,14 @@
       "conditions": "The built-in adapter sends requests only to the address in the plugin settings. No request parameter and no issue data can change it (lib/redmine_gtt_scheduler/scheduler/vroom_express_adapter.rb:107). Voided by: choosing another registered backend, which then decides for itself. An HTTP proxy set in the environment of Redmine is used as usual.",
       "provenance": "documented",
       "source": "docs/design.md, section 8 Infrastructure"
+    },
+    {
+      "property": "only-planning-data-sent",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "The built-in adapter sends ids, coordinates, time windows, durations, priorities, loads and numeric skill ids. It sends no names, subjects or descriptions. Voided by: choosing another registered backend, which builds its own request.",
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "apply-all-or-nothing",
@@ -470,17 +478,17 @@
     },
     {
       "property": "transport-to-the-solver",
-      "reason": "Encryption of the solver traffic. The default address uses http; an https address works. absence-based",
+      "reason": "Encryption of the solver traffic. The default address uses http; an https address works. stated limit",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q11"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "plan-correctness",
-      "reason": "A plan that is optimal, feasible in real traffic, or safe to follow without review. absence-based",
+      "reason": "A plan that is optimal, feasible in real traffic, or safe to follow without review. stated limit",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q2"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "unassigned-reasons-from-the-solver",
@@ -498,10 +506,10 @@
     },
     {
       "property": "size-limits",
-      "reason": "A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. absence-based; only the days are capped",
+      "reason": "A limit on the number of issues in a run, of runs, or of stored data, and any rate limit. stated limit; only the days are capped",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "payload-expiry",
@@ -584,66 +592,5 @@
     "known_non_finding",
     "model_gap"
   ],
-  "open_questions": [
-    {
-      "claim": "Q1: Are the scope and the roles right, including the state author, who influences a plan only by editing issues?",
-      "field": "description",
-      "proposed": "yes, and `test/`, `.github/` and `contrib/vroom` stay out of scope"
-    },
-    {
-      "claim": "Q2: Is the solver service trusted for the content of its answers?",
-      "field": "properties_not_provided",
-      "proposed": "yes. A plan is a proposal that a person reviews"
-    },
-    {
-      "claim": "Q3: Is it right that the plugin starts no processes, reads no files or environment variables, and connects only to the solver?",
-      "field": "environment",
-      "proposed": "yes, and a change to that is a trigger for §1.16"
-    },
-    {
-      "claim": "Q4: Which channel should receive security reports?",
-      "field": "§1.1",
-      "proposed": "the GTT Project policy that already applies to all repositories: GitHub private vulnerability reporting first, and the e-mail address in that policy as the fallback. Please confirm that someone reads that mailbox"
-    },
-    {
-      "claim": "Q5: Are the access rules in §1.11 complete and worded correctly?",
-      "field": "properties_provided",
-      "proposed": "yes. They now cover hidden issues, read-only fields and linked users. Please check the wording"
-    },
-    {
-      "claim": "Q6: Which data may be sent to the solver?",
-      "field": "properties_provided",
-      "proposed": "ids, coordinates, times and numbers, but no names, subjects or descriptions. Choose between a guarantee in §1.11 and a plain description in §1.8"
-    },
-    {
-      "claim": "Q7: Are locations of workers and stored plans personal data that the operator must protect?",
-      "field": "downstream_responsibilities",
-      "proposed": "yes. The plugin keeps them as long as the run exists and escapes text on its own pages, and the rest is the operator's job"
-    },
-    {
-      "claim": "Q8: Is it acceptable that only the number of days is limited, not the number of issues, runs or views?",
-      "field": "entry_points",
-      "proposed": "yes, as a stated limit. The solver service has its own limits"
-    },
-    {
-      "claim": "Q9: Is \"the last write wins\" acceptable when two people edit the same resource?",
-      "field": "entry_points",
-      "proposed": "yes, because runs are locked and a resource is a small form"
-    },
-    {
-      "claim": "Q10: Is a deployment for production use supported before the first release?",
-      "field": "description",
-      "proposed": "not yet. The README says early development, and the model says the same until a release changes it"
-    },
-    {
-      "claim": "Q11: Are administrators, backend plugins, the job queue and the network to the solver out of scope as attackers?",
-      "field": "out_of_scope",
-      "proposed": "yes. The operator provides a private network and a private queue"
-    },
-    {
-      "claim": "Q12: How is this model kept up to date?",
-      "field": "§1.1",
-      "proposed": "`strict` policy, bound again to each release"
-    }
-  ]
+  "open_questions": []
 }
