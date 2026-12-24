@@ -142,7 +142,7 @@ class SchedulerRun < ApplicationRecord
     # issue due date), so it needs no key of its own here.
     if scheduled_until < scheduled_on
       errors.add(:scheduled_until, :greater_than_start_date)
-    elsif planning_days.size > MAX_PLANNING_DAYS
+    elsif (scheduled_until - scheduled_on).to_i >= MAX_PLANNING_DAYS
       errors.add(:scheduled_until, :range_too_long, count: MAX_PLANNING_DAYS)
     end
   end

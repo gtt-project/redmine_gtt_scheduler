@@ -61,13 +61,14 @@ class SolverTest < ActiveSupport::TestCase
 
   test 'a solver error fails the run with a message instead of raising' do
     run = build_run(@project, @user, @day)
-    transport = ->(_body) { {'code' => 2, 'error' => 'no route found'}.to_json }
+    transport = ->(_body) { {'code' => 3, 'error' => 'Unfound route from [135.1,34.7]'}.to_json }
 
     Solver.call(run, adapter: Adapter.new(transport: transport))
 
     run.reload
     assert_equal SchedulerRun::FAILED, run.status
-    assert_includes run.error_message, 'no route found'
+    assert_includes run.error_message, 'VROOM error 3'
+    assert_not_includes run.error_message, '135.1'
   end
 
   test 'a run without resources fails without calling the solver' do
@@ -88,7 +89,7 @@ class SolverTest < ActiveSupport::TestCase
     run = build_run(@project, @user, @day)
     crashing_adapter = Class.new(RedmineGttScheduler::Scheduler::Adapter) do
       def solve(_problem)
-        raise 'boom'
+        raise 'boom at 135.1'
       end
     end.new
 
@@ -96,7 +97,8 @@ class SolverTest < ActiveSupport::TestCase
 
     run.reload
     assert_equal SchedulerRun::FAILED, run.status
-    assert_includes run.error_message, 'boom'
+    assert_includes run.error_message, 'RuntimeError'
+    assert_not_includes run.error_message, 'boom'
   end
 
   test 'solving again replaces the previous assignments' do
